@@ -1,0 +1,591 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:SoundscapeTool.App.ViewModels"
+        xmlns:c="using:SoundscapeTool.App.Controls"
+        xmlns:ae="using:AvaloniaEdit"
+        x:Class="SoundscapeTool.App.Views.MainWindow"
+        x:DataType="vm:MainViewModel"
+        Title="{Binding WindowTitle}"
+        Width="1480" Height="920" MinWidth="980" MinHeight="620"
+        WindowStartupLocation="CenterScreen">
+
+  <Window.KeyBindings>
+    <KeyBinding Gesture="Ctrl+N" Command="{Binding NewFileCommand}" />
+    <KeyBinding Gesture="Ctrl+O" Command="{Binding OpenFileCommand}" />
+    <KeyBinding Gesture="Ctrl+S" Command="{Binding SaveCommand}" />
+    <KeyBinding Gesture="Ctrl+Shift+S" Command="{Binding SaveAsCommand}" />
+    <KeyBinding Gesture="Ctrl+Z" Command="{Binding UndoCommand}" />
+    <KeyBinding Gesture="Ctrl+Y" Command="{Binding RedoCommand}" />
+    <KeyBinding Gesture="Ctrl+Shift+Z" Command="{Binding RedoCommand}" />
+    <KeyBinding Gesture="F5" Command="{Binding PlayPauseCommand}" />
+    <KeyBinding Gesture="Shift+F5" Command="{Binding Preview.StopCommand}" />
+    <KeyBinding Gesture="Ctrl+F5" Command="{Binding Preview.RestartCommand}" />
+  </Window.KeyBindings>
+
+  <Window.Styles>
+    <Style Selector="ListBoxItem">
+      <Setter Property="Padding" Value="6,3" />
+    </Style>
+    <Style Selector="ListBox.rules ListBoxItem">
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="Margin" Value="0,0,0,4" />
+    </Style>
+    <Style Selector="ToggleButton.chip">
+      <Setter Property="Padding" Value="6,1" />
+      <Setter Property="MinWidth" Value="24" />
+      <Setter Property="FontSize" Value="11" />
+      <Setter Property="FontWeight" Value="Bold" />
+    </Style>
+    <Style Selector="ToggleButton.mute:checked /template/ ContentPresenter">
+      <Setter Property="Background" Value="#B5453F" />
+    </Style>
+    <Style Selector="ToggleButton.solo:checked /template/ ContentPresenter">
+      <Setter Property="Background" Value="#C9932F" />
+    </Style>
+    <Style Selector="Button.view">
+      <Setter Property="Padding" Value="10,3" />
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="Background" Value="Transparent" />
+    </Style>
+    <Style Selector="Button.view.active">
+      <Setter Property="Background" Value="{StaticResource PanelRaisedBrush}" />
+      <Setter Property="Foreground" Value="{StaticResource AccentBrush}" />
+    </Style>
+    <Style Selector="TextBlock.label">
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+    <Style Selector="TextBlock.reading">
+      <Setter Property="FontSize" Value="11.5" />
+      <Setter Property="Foreground" Value="{StaticResource MutedBrush}" />
+      <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
+  </Window.Styles>
+
+  <Grid RowDefinitions="Auto,*,Auto">
+
+    <!-- ===================== Menu ===================== -->
+    <DockPanel Grid.Row="0" Background="{StaticResource PanelBrush}">
+      <Menu DockPanel.Dock="Left">
+        <MenuItem Header="_File">
+          <MenuItem Header="_New file" InputGesture="Ctrl+N" Command="{Binding NewFileCommand}" />
+          <MenuItem Header="_Open…" InputGesture="Ctrl+O" Command="{Binding OpenFileCommand}" />
+          <MenuItem Header="Open _folder…" Command="{Binding OpenFolderCommand}" />
+          <MenuItem Header="Load _game soundscapes…" Command="{Binding LoadGameScriptsCommand}" />
+          <MenuItem Header="Rebuild soundscape _manifest…" Command="{Binding RebuildManifestCommand}" />
+          <MenuItem Header="_Recent" x:Name="RecentMenu" />
+          <Separator />
+          <MenuItem Header="_Save" InputGesture="Ctrl+S" Command="{Binding SaveCommand}" />
+          <MenuItem Header="Save _as…" InputGesture="Ctrl+Shift+S" Command="{Binding SaveAsCommand}" />
+          <MenuItem Header="Save a_ll" Command="{Binding SaveAllCommand}" />
+          <MenuItem Header="_Close file" Command="{Binding CloseFileCommand}" />
+          <Separator />
+          <MenuItem Header="E_xit" Click="OnExit" />
+        </MenuItem>
+        <MenuItem Header="_Edit">
+          <MenuItem Header="{Binding UndoText}" InputGesture="Ctrl+Z" Command="{Binding UndoCommand}" />
+          <MenuItem Header="{Binding RedoText}" InputGesture="Ctrl+Y" Command="{Binding RedoCommand}" />
+          <Separator />
+          <MenuItem Header="New _soundscape…" Command="{Binding AddSoundscapeCommand}" />
+          <MenuItem Header="Duplicate soundscape" Command="{Binding DuplicateSoundscapeCommand}" />
+          <MenuItem Header="Delete soundscape" Command="{Binding RemoveSoundscapeCommand}" />
+          <Separator />
+          <MenuItem Header="Add playlooping" Command="{Binding AddLoopingCommand}" />
+          <MenuItem Header="Add playrandom" Command="{Binding AddRandomCommand}" />
+          <MenuItem Header="Add playsoundscape" Command="{Binding AddNestedCommand}" />
+          <MenuItem Header="Duplicate rule" Command="{Binding DuplicateRuleCommand}" />
+          <MenuItem Header="Delete rule" Command="{Binding RemoveRuleCommand}" />
+          <MenuItem Header="Move rule up" Command="{Binding MoveRuleUpCommand}" />
+          <MenuItem Header="Move rule down" Command="{Binding MoveRuleDownCommand}" />
+        </MenuItem>
+        <MenuItem Header="_View">
+          <MenuItem Header="_Visual editor" Command="{Binding SetViewCommand}" CommandParameter="Visual" />
+          <MenuItem Header="_Text editor" Command="{Binding SetViewCommand}" CommandParameter="Text" />
+          <MenuItem Header="_Side by side" Command="{Binding SetViewCommand}" CommandParameter="Split" />
+          <Separator />
+          <MenuItem Header="Soundscapes / assets panel" ToggleType="CheckBox" IsChecked="{Binding ShowLeft}" />
+          <MenuItem Header="Properties panel" ToggleType="CheckBox" IsChecked="{Binding ShowRight}" />
+          <MenuItem Header="Preview panel" ToggleType="CheckBox" IsChecked="{Binding ShowBottom}" />
+          <Separator />
+          <MenuItem Header="_Reset layout" Command="{Binding ResetLayoutCommand}" />
+        </MenuItem>
+        <MenuItem Header="_Preview">
+          <MenuItem Header="Play / pause" InputGesture="F5" Command="{Binding PlayPauseCommand}" />
+          <MenuItem Header="Stop" InputGesture="Shift+F5" Command="{Binding Preview.StopCommand}" />
+          <MenuItem Header="Restart" InputGesture="Ctrl+F5" Command="{Binding Preview.RestartCommand}" />
+          <MenuItem Header="Reset mute / solo / gain" Command="{Binding Preview.ResetControlsCommand}" />
+          <Separator />
+          <MenuItem Header="Live update while editing" ToggleType="CheckBox" IsChecked="{Binding Preview.LiveUpdate}" />
+          <MenuItem Header="Follow the selected soundscape" ToggleType="CheckBox" IsChecked="{Binding Preview.FollowSelection}" />
+        </MenuItem>
+        <MenuItem Header="_Help">
+          <MenuItem Header="About Soundscape Tool" Click="OnAbout" />
+        </MenuItem>
+      </Menu>
+      <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="2" Margin="0,0,8,0" VerticalAlignment="Center">
+        <TextBlock Text="{Binding Preview.PlayingName}" Classes="muted" VerticalAlignment="Center" Margin="0,0,8,0" />
+        <Button Classes="tool" ToolTip.Tip="Play / pause (F5)" Command="{Binding PlayPauseCommand}">
+          <PathIcon Data="{StaticResource IconPlay}" Foreground="{StaticResource OkBrush}" />
+        </Button>
+        <Button Classes="tool" ToolTip.Tip="Stop (Shift+F5)" Command="{Binding Preview.StopCommand}">
+          <PathIcon Data="{StaticResource IconStop}" />
+        </Button>
+      </StackPanel>
+      <Panel />
+    </DockPanel>
+
+    <!-- ===================== Body ===================== -->
+    <Grid Grid.Row="1" x:Name="BodyGrid" Margin="6,4,6,0">
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="270" MinWidth="0" />
+        <ColumnDefinition Width="6" />
+        <ColumnDefinition Width="*" MinWidth="360" />
+        <ColumnDefinition Width="6" />
+        <ColumnDefinition Width="340" MinWidth="0" />
+      </Grid.ColumnDefinitions>
+
+      <!-- ===== Left: soundscapes and assets ===== -->
+      <Border Grid.Column="0" Classes="panel" IsVisible="{Binding ShowLeft}">
+        <TabControl x:Name="LeftTabs" SelectedIndex="{Binding LeftTab}" Padding="0">
+          <TabItem Header="Soundscapes">
+            <DockPanel Margin="6">
+              <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Spacing="2" Margin="0,0,0,6">
+                <Button Classes="tool" ToolTip.Tip="New file (Ctrl+N)" Command="{Binding NewFileCommand}"><PathIcon Data="{StaticResource IconFile}" /></Button>
+                <Button Classes="tool" ToolTip.Tip="Open files (Ctrl+O)" Command="{Binding OpenFileCommand}"><PathIcon Data="{StaticResource IconFolder}" /></Button>
+                <Button Classes="tool" ToolTip.Tip="New soundscape" Command="{Binding AddSoundscapeCommand}"><PathIcon Data="{StaticResource IconAdd}" /></Button>
+                <Button Classes="tool" ToolTip.Tip="Duplicate soundscape" Command="{Binding DuplicateSoundscapeCommand}"><PathIcon Data="{StaticResource IconCopy}" /></Button>
+                <Button Classes="tool" ToolTip.Tip="Delete soundscape" Command="{Binding RemoveSoundscapeCommand}"><PathIcon Data="{StaticResource IconRemove}" /></Button>
+              </StackPanel>
+              <TextBox DockPanel.Dock="Top" Watermark="Filter soundscapes" Text="{Binding Filter}" Margin="0,0,0,6" />
+              <TreeView ItemsSource="{Binding Documents}" SelectedItem="{Binding SelectedTreeItem}">
+                <TreeView.DataTemplates>
+                  <TreeDataTemplate DataType="vm:DocumentItem" ItemsSource="{Binding Soundscapes}">
+                    <StackPanel Orientation="Horizontal" Spacing="6" ToolTip.Tip="{Binding Tooltip}" Background="Transparent">
+                      <PathIcon Data="{StaticResource IconFile}" Width="12" Height="12" Foreground="{StaticResource AccentBrush}" />
+                      <TextBlock Text="{Binding Title}" FontWeight="SemiBold" />
+                      <TextBlock Text="read-only" Classes="muted" FontSize="11" IsVisible="{Binding IsReadOnly}" />
+                      <StackPanel.ContextMenu>
+                        <ContextMenu>
+                          <MenuItem Header="Close" Command="{ReflectionBinding $parent[Window].DataContext.CloseFileCommand}" CommandParameter="{Binding}" />
+                        </ContextMenu>
+                      </StackPanel.ContextMenu>
+                    </StackPanel>
+                  </TreeDataTemplate>
+                  <DataTemplate DataType="vm:SoundscapeItem">
+                    <StackPanel Margin="0,1">
+                      <TextBlock Text="{Binding Name}" />
+                      <TextBlock Text="{Binding Summary}" Classes="muted" FontSize="11" />
+                    </StackPanel>
+                  </DataTemplate>
+                </TreeView.DataTemplates>
+              </TreeView>
+            </DockPanel>
+          </TabItem>
+
+          <TabItem Header="Assets">
+            <DockPanel Margin="6" DataContext="{Binding Assets}" x:DataType="vm:AssetBrowserViewModel">
+              <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="0,0,0,4">
+                <ComboBox ItemsSource="{Binding Installations}" SelectedItem="{Binding SelectedInstallation}" HorizontalAlignment="Stretch" PlaceholderText="Choose a game">
+                  <ComboBox.ItemTemplate>
+                    <DataTemplate x:DataType="vm:InstallationItem">
+                      <StackPanel ToolTip.Tip="{Binding Detail}">
+                        <TextBlock Text="{Binding Name}" />
+                        <TextBlock Text="{Binding Path}" Classes="muted" FontSize="10.5" TextTrimming="CharacterEllipsis" MaxWidth="320" />
+                      </StackPanel>
+                    </DataTemplate>
+                  </ComboBox.ItemTemplate>
+                </ComboBox>
+                <Button Grid.Column="1" Classes="tool" Content="⋯" Margin="2,0,0,0" ToolTip.Tip="Manage games">
+                  <Button.Flyout>
+                    <MenuFlyout>
+                      <MenuItem Header="Detect Steam games" Command="{Binding DetectCommand}" />
+                      <MenuItem Header="Add game folder…" Command="{Binding AddGameCommand}" />
+                      <MenuItem Header="Rename…" Command="{Binding RenameGameCommand}" />
+                      <MenuItem Header="Remove from list" Command="{Binding RemoveGameCommand}" />
+                      <Separator />
+                      <MenuItem Header="Rebuild sound index" Command="{Binding ReindexCommand}" />
+                    </MenuFlyout>
+                  </Button.Flyout>
+                </Button>
+              </Grid>
+              <TextBlock DockPanel.Dock="Top" Text="{Binding Status}" Classes="muted" FontSize="11" TextWrapping="Wrap" Margin="2,0,0,6" />
+              <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="0,0,0,4">
+                <TextBox Text="{Binding SearchText}" Watermark="Search sounds (words in any order)" />
+                <ComboBox Grid.Column="1" ItemsSource="{Binding Extensions}" SelectedItem="{Binding Extension}" Margin="4,0,0,0" MinWidth="70" />
+              </Grid>
+              <DockPanel DockPanel.Dock="Top" Margin="0,0,0,4">
+                <Button DockPanel.Dock="Left" Classes="tool" ToolTip.Tip="Up one folder" Command="{Binding UpCommand}"><PathIcon Data="{StaticResource IconUp}" /></Button>
+                <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+                  <ItemsControl ItemsSource="{Binding Breadcrumbs}">
+                    <ItemsControl.ItemsPanel>
+                      <ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate x:DataType="x:String">
+                        <Button Classes="tool" Padding="3,1" FontSize="11" Content="{Binding}" Command="{ReflectionBinding $parent[ItemsControl].DataContext.GoToCommand}" CommandParameter="{Binding}" />
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                </ScrollViewer>
+              </DockPanel>
+              <StackPanel DockPanel.Dock="Bottom" Spacing="4" Margin="0,6,0,0">
+                <TextBlock Text="{Binding ResultInfo}" Classes="muted" FontSize="11" />
+                <CheckBox Content="Include copies hidden by search order" IsChecked="{Binding IncludeShadowed}" FontSize="11" />
+                <WrapPanel>
+                  <Button Classes="tool" ToolTip.Tip="Play" Command="{Binding PlayCommand}"><PathIcon Data="{StaticResource IconPlay}" /></Button>
+                  <Button Classes="tool" ToolTip.Tip="Stop" Command="{Binding StopPlaybackCommand}"><PathIcon Data="{StaticResource IconStop}" /></Button>
+                  <Button Classes="tool" Content="Use" ToolTip.Tip="Use as the wave of the selected rule (or add it to rndwave)" Command="{Binding UseAsWaveCommand}" />
+                  <Button Classes="tool" Content="Copy" ToolTip.Tip="Copy the path as written in a soundscape" Command="{Binding CopyPathCommand}" />
+                  <Button Classes="tool" Content="Copy full" ToolTip.Tip="Copy the file location" Command="{Binding CopyFullPathCommand}" />
+                  <Button Classes="tool" Content="Show" ToolTip.Tip="Show in Explorer" Command="{Binding ShowInExplorerCommand}" />
+                </WrapPanel>
+                <SelectableTextBlock Text="{Binding Details}" FontSize="11" TextWrapping="Wrap" MaxHeight="140" Foreground="{StaticResource MutedBrush}" />
+              </StackPanel>
+              <ListBox x:Name="AssetList" ItemsSource="{Binding Items}" SelectedItem="{Binding SelectedItem}" DoubleTapped="OnAssetDoubleTapped">
+                <ListBox.ItemTemplate>
+                  <DataTemplate x:DataType="vm:AssetItem">
+                    <Grid ColumnDefinitions="Auto,*" Background="Transparent" PointerPressed="OnAssetPointerPressed" PointerMoved="OnAssetPointerMoved">
+                      <PathIcon Data="{StaticResource IconFolder}" Width="12" Height="12" Foreground="{StaticResource AccentBrush}" IsVisible="{Binding IsFolder}" Margin="0,0,6,0" />
+                      <PathIcon Data="{StaticResource IconSpeaker}" Width="12" Height="12" Foreground="{StaticResource LoopBrush}" IsVisible="{Binding !IsFolder}" Margin="0,0,6,0" />
+                      <StackPanel Grid.Column="1">
+                        <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding SoundPath}" />
+                        <TextBlock Text="{Binding Detail}" Classes="muted" FontSize="10.5" />
+                      </StackPanel>
+                    </Grid>
+                  </DataTemplate>
+                </ListBox.ItemTemplate>
+              </ListBox>
+            </DockPanel>
+          </TabItem>
+        </TabControl>
+      </Border>
+
+      <GridSplitter Grid.Column="1" ResizeDirection="Columns" IsVisible="{Binding ShowLeft}" />
+
+      <!-- ===== Center: editor + preview ===== -->
+      <Grid Grid.Column="2" x:Name="CenterGrid">
+        <Grid.RowDefinitions>
+          <RowDefinition Height="*" MinHeight="200" />
+          <RowDefinition Height="6" />
+          <RowDefinition Height="260" MinHeight="0" />
+        </Grid.RowDefinitions>
+
+        <Border Classes="panel" Grid.Row="0">
+          <DockPanel Margin="10,8">
+            <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="0,0,0,8">
+              <StackPanel>
+                <TextBlock Text="{Binding SoundscapeTitle}" FontSize="18" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                <TextBlock Text="{Binding SoundscapeSubtitle}" Classes="muted" FontSize="12" TextTrimming="CharacterEllipsis" />
+              </StackPanel>
+              <Border Grid.Column="1" Background="{StaticResource SurfaceBrush}" CornerRadius="5" Padding="2" VerticalAlignment="Center">
+                <StackPanel Orientation="Horizontal" Spacing="2">
+                  <Button Classes="view" Classes.active="{Binding IsViewVisual}" Content="Visual" Command="{Binding SetViewCommand}" CommandParameter="Visual" />
+                  <Button Classes="view" Classes.active="{Binding IsViewText}" Content="Text" Command="{Binding SetViewCommand}" CommandParameter="Text" />
+                  <Button Classes="view" Classes.active="{Binding IsViewSplit}" Content="Side by side" Command="{Binding SetViewCommand}" CommandParameter="Split" />
+                </StackPanel>
+              </Border>
+            </Grid>
+
+            <Grid x:Name="EditorGrid">
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+              </Grid.ColumnDefinitions>
+
+              <!-- Visual rule list -->
+              <DockPanel Grid.Column="0" IsVisible="{Binding IsVisualVisible}">
+                <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,6">
+                  <Button Classes="tool" Command="{Binding AddLoopingCommand}" ToolTip.Tip="Add a playlooping rule">
+                    <StackPanel Orientation="Horizontal" Spacing="5"><PathIcon Data="{StaticResource IconLoop}" Foreground="{StaticResource LoopBrush}" /><TextBlock Text="Loop" /></StackPanel>
+                  </Button>
+                  <Button Classes="tool" Command="{Binding AddRandomCommand}" ToolTip.Tip="Add a playrandom rule">
+                    <StackPanel Orientation="Horizontal" Spacing="5"><PathIcon Data="{StaticResource IconRandom}" Foreground="{StaticResource RandomBrush}" /><TextBlock Text="Random" /></StackPanel>
+                  </Button>
+                  <Button Classes="tool" Command="{Binding AddNestedCommand}" ToolTip.Tip="Add a playsoundscape rule">
+                    <StackPanel Orientation="Horizontal" Spacing="5"><PathIcon Data="{StaticResource IconNested}" Foreground="{StaticResource NestedBrush}" /><TextBlock Text="Nested" /></StackPanel>
+                  </Button>
+                  <Border Width="1" Background="{StaticResource BorderBrushSoft}" Margin="6,4" />
+                  <Button Classes="tool" ToolTip.Tip="Duplicate rule" Command="{Binding DuplicateRuleCommand}"><PathIcon Data="{StaticResource IconCopy}" /></Button>
+                  <Button Classes="tool" ToolTip.Tip="Delete rule" Command="{Binding RemoveRuleCommand}"><PathIcon Data="{StaticResource IconRemove}" /></Button>
+                  <Button Classes="tool" ToolTip.Tip="Move up" Command="{Binding MoveRuleUpCommand}"><PathIcon Data="{StaticResource IconUp}" /></Button>
+                  <Button Classes="tool" ToolTip.Tip="Move down" Command="{Binding MoveRuleDownCommand}"><PathIcon Data="{StaticResource IconDown}" /></Button>
+                  <Border Width="1" Background="{StaticResource BorderBrushSoft}" Margin="6,4" />
+                  <Button Classes="tool" Content="Soundscape settings" ToolTip.Tip="DSP, sound mixer and name" Command="{Binding ShowSoundscapeSettingsCommand}" />
+                </WrapPanel>
+                <TextBlock DockPanel.Dock="Top" Classes="muted" FontSize="11.5" Margin="2,0,0,6" TextWrapping="Wrap"
+                           Text="M mutes and S solos a rule in the preview only; the slider is a preview-only gain. They never change the file." />
+                <ListBox Classes="rules" ItemsSource="{Binding Rules}" SelectedItem="{Binding SelectedRule}" Background="Transparent">
+                  <ListBox.ItemTemplate>
+                    <DataTemplate x:DataType="vm:RuleViewModel">
+                      <Border Background="{StaticResource PanelRaisedBrush}" CornerRadius="5" BorderBrush="{StaticResource BorderBrushSoft}" BorderThickness="1">
+                        <Grid ColumnDefinitions="4,Auto,*,Auto">
+                          <Border Grid.Column="0" Background="{Binding KindBrush}" CornerRadius="5,0,0,5" />
+                          <StackPanel Grid.Column="1" Margin="10,6,8,6" Width="64" VerticalAlignment="Center">
+                            <TextBlock Text="{Binding Kind}" FontSize="10.5" FontWeight="Bold" Foreground="{Binding KindBrush}" />
+                            <ProgressBar Value="{Binding Level}" Maximum="1" Height="4" MinWidth="0" Margin="0,4,0,0" Foreground="{Binding KindBrush}" IsVisible="{Binding IsActive}" />
+                          </StackPanel>
+                          <StackPanel Grid.Column="2" Margin="0,6" VerticalAlignment="Center">
+                            <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                            <TextBlock Text="{Binding Summary}" Classes="muted" FontSize="11.5" TextTrimming="CharacterEllipsis" />
+                          </StackPanel>
+                          <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="4" Margin="6,0,8,0" VerticalAlignment="Center">
+                            <ComboBox ItemsSource="{Binding Variants}" SelectedIndex="{Binding SelectedVariant}" IsVisible="{Binding IsRandom}" Width="150" FontSize="11.5"
+                                      ToolTip.Tip="Preview only: always play one wave of rndwave instead of a random one" />
+                            <Button Classes="tool" Content="Fire" FontSize="11" IsVisible="{Binding IsRandom}" ToolTip.Tip="Play the next shot now (preview)"
+                                    Command="{ReflectionBinding $parent[Window].DataContext.Preview.TriggerRuleCommand}" CommandParameter="{Binding}" />
+                            <Slider Value="{Binding Gain}" Minimum="0" Maximum="2" Width="70" ToolTip.Tip="Preview gain (×0–×2)" VerticalAlignment="Center" />
+                            <ToggleButton Classes="chip mute" Content="M" IsChecked="{Binding IsMuted}" ToolTip.Tip="Mute in the preview" />
+                            <ToggleButton Classes="chip solo" Content="S" IsChecked="{Binding IsSoloed}" ToolTip.Tip="Solo in the preview" />
+                          </StackPanel>
+                        </Grid>
+                      </Border>
+                    </DataTemplate>
+                  </ListBox.ItemTemplate>
+                </ListBox>
+              </DockPanel>
+
+              <GridSplitter Grid.Column="1" Width="6" ResizeDirection="Columns" IsVisible="{Binding IsViewSplit}" />
+
+              <!-- Text editor -->
+              <Border Grid.Column="2" IsVisible="{Binding IsTextVisible}" BorderBrush="{StaticResource BorderBrushSoft}" BorderThickness="1" CornerRadius="4">
+                <ae:TextEditor x:Name="TextEditor" ShowLineNumbers="True" FontFamily="Cascadia Mono,Consolas,monospace" FontSize="13"
+                               Background="#141619" Foreground="#DCE0E6" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto" />
+              </Border>
+            </Grid>
+          </DockPanel>
+        </Border>
+
+        <GridSplitter Grid.Row="1" ResizeDirection="Rows" IsVisible="{Binding ShowBottom}" />
+
+        <!-- ===== Bottom: preview, problems, log ===== -->
+        <Border Grid.Row="2" Classes="panel" IsVisible="{Binding ShowBottom}">
+          <TabControl SelectedIndex="{Binding BottomTab}" Padding="0">
+            <TabItem Header="Audio preview">
+              <DockPanel Margin="8,4,8,8" DataContext="{Binding Preview}" x:DataType="vm:PreviewViewModel">
+                <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,4">
+                  <Button Classes="tool" ToolTip.Tip="Play the selected soundscape (F5)" Command="{Binding PlayCommand}"><PathIcon Data="{StaticResource IconPlay}" Foreground="{StaticResource OkBrush}" /></Button>
+                  <Button Classes="tool" ToolTip.Tip="Pause" Command="{Binding PauseCommand}"><PathIcon Data="{StaticResource IconPause}" /></Button>
+                  <Button Classes="tool" ToolTip.Tip="Stop (Shift+F5)" Command="{Binding StopCommand}"><PathIcon Data="{StaticResource IconStop}" /></Button>
+                  <Button Classes="tool" ToolTip.Tip="Restart from zero (Ctrl+F5)" Command="{Binding RestartCommand}"><PathIcon Data="{StaticResource IconRestart}" /></Button>
+                  <TextBlock Text="{Binding Clock}" FontFamily="Cascadia Mono,Consolas,monospace" FontSize="15" VerticalAlignment="Center" Margin="8,0,14,0" Foreground="{StaticResource AccentBrush}" />
+                  <TextBlock Text="Listener" VerticalAlignment="Center" Margin="0,0,6,0" Classes="muted" />
+                  <ComboBox ItemsSource="{Binding Presets}" SelectedItem="{Binding SelectedPreset}" MinWidth="190" VerticalAlignment="Center">
+                    <ComboBox.ItemTemplate>
+                      <DataTemplate x:DataType="vm:ListenerPreset">
+                        <TextBlock Text="{Binding Label}" ToolTip.Tip="{Binding Description}" />
+                      </DataTemplate>
+                    </ComboBox.ItemTemplate>
+                  </ComboBox>
+                  <ComboBox ItemsSource="{Binding PositionChoices}" SelectedItem="{Binding OnlyPosition}" IsVisible="{Binding ShowOnlyPosition}" Margin="4,0,0,0" VerticalAlignment="Center" ToolTip.Tip="Position index" />
+                  <StackPanel Orientation="Horizontal" IsVisible="{Binding ShowDistance}" Margin="8,0,0,0" VerticalAlignment="Center" ToolTip.Tip="Distance from the listener to each position, in game units">
+                    <TextBlock Text="Distance" Classes="muted" VerticalAlignment="Center" Margin="0,0,4,0" />
+                    <NumericUpDown Value="{Binding Distance}" Minimum="0" Maximum="20000" Increment="32" FormatString="0" Width="120" />
+                  </StackPanel>
+                  <TextBlock Text="Volume" Classes="muted" VerticalAlignment="Center" Margin="14,0,4,0" />
+                  <Slider Value="{Binding MasterVolume}" Minimum="0" Maximum="1" Width="90" VerticalAlignment="Center" ToolTip.Tip="Master volume of the preview" />
+                  <TextBlock Text="Pitch" Classes="muted" VerticalAlignment="Center" Margin="10,0,4,0" />
+                  <Slider Value="{Binding PitchScale}" Minimum="0.5" Maximum="2" Width="80" VerticalAlignment="Center" ToolTip.Tip="Preview-only pitch scale on top of the engine's pitch" />
+                  <CheckBox Content="Live" IsChecked="{Binding LiveUpdate}" Margin="10,0,0,0" ToolTip.Tip="Apply edits to the preview while it plays" />
+                  <CheckBox Content="Follow" IsChecked="{Binding FollowSelection}" Margin="6,0,0,0" ToolTip.Tip="Switch the preview when another soundscape is selected (like walking into another env_soundscape)" />
+                  <Button Classes="tool" Content="Reset" Command="{Binding ResetControlsCommand}" ToolTip.Tip="Clear mute, solo, gain, variants and pitch scale" Margin="6,0,0,0" />
+                </WrapPanel>
+                <Border DockPanel.Dock="Top" Background="#1E2A33" CornerRadius="4" Padding="8,4" Margin="0,0,0,6" ToolTip.Tip="{Binding Mode}">
+                  <Grid ColumnDefinitions="Auto,*">
+                    <TextBlock Text="LOCAL SIMULATION" FontSize="10.5" FontWeight="Bold" Foreground="{StaticResource InfoBrush}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                    <TextBlock Grid.Column="1" Text="{Binding Status}" FontSize="11.5" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                  </Grid>
+                </Border>
+                <Grid ColumnDefinitions="*,6,380">
+                  <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <c:TimelineControl Model="{Binding Timeline}" />
+                  </ScrollViewer>
+                  <GridSplitter Grid.Column="1" ResizeDirection="Columns" />
+                  <DockPanel Grid.Column="2">
+                    <TextBlock DockPanel.Dock="Top" Text="ACTIVE SOUNDS" Classes="header" Margin="2,0,0,4" />
+                    <ItemsControl DockPanel.Dock="Bottom" ItemsSource="{Binding Upcoming}" MaxHeight="70" Margin="0,4,0,0">
+                      <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="x:String">
+                          <TextBlock Text="{Binding}" FontSize="11" Classes="muted" TextTrimming="CharacterEllipsis" />
+                        </DataTemplate>
+                      </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <ListBox ItemsSource="{Binding ActiveSounds}" Background="Transparent">
+                      <ListBox.ItemTemplate>
+                        <DataTemplate x:DataType="vm:ActiveSoundItem">
+                          <Grid ColumnDefinitions="4,*" Opacity="{Binding Opacity}">
+                            <Border Background="{Binding Brush}" CornerRadius="2" />
+                            <StackPanel Grid.Column="1" Margin="6,0,0,0">
+                              <TextBlock Text="{Binding Wave}" FontSize="12" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Wave}" />
+                              <TextBlock Text="{Binding Source}" FontSize="10.5" Classes="muted" TextTrimming="CharacterEllipsis" />
+                              <TextBlock Text="{Binding Details}" FontSize="10.5" Classes="muted" />
+                              <ProgressBar Value="{Binding Progress}" Maximum="1" Height="3" MinWidth="0" Margin="0,2,0,0" Foreground="{Binding Brush}" />
+                            </StackPanel>
+                          </Grid>
+                        </DataTemplate>
+                      </ListBox.ItemTemplate>
+                    </ListBox>
+                  </DockPanel>
+                </Grid>
+              </DockPanel>
+            </TabItem>
+
+            <TabItem>
+              <TabItem.Header>
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                  <TextBlock Text="Problems" VerticalAlignment="Center" />
+                  <Border Background="{StaticResource ErrorBrush}" CornerRadius="8" Padding="5,0" IsVisible="{Binding HasErrors}"><TextBlock Text="{Binding ErrorCount}" FontSize="11" Foreground="White" /></Border>
+                  <Border Background="{StaticResource WarningBrush}" CornerRadius="8" Padding="5,0" IsVisible="{Binding HasWarnings}"><TextBlock Text="{Binding WarningCount}" FontSize="11" Foreground="#16181B" /></Border>
+                </StackPanel>
+              </TabItem.Header>
+              <DockPanel Margin="8,4,8,8">
+                <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Spacing="10" Margin="0,0,0,6">
+                  <CheckBox IsChecked="{Binding ShowErrors}"><TextBlock Text="{Binding ErrorCount, StringFormat='Errors ({0})'}" /></CheckBox>
+                  <CheckBox IsChecked="{Binding ShowWarnings}"><TextBlock Text="{Binding WarningCount, StringFormat='Warnings ({0})'}" /></CheckBox>
+                  <CheckBox IsChecked="{Binding ShowInfos}"><TextBlock Text="{Binding InfoCount, StringFormat='Information ({0})'}" /></CheckBox>
+                  <TextBlock Text="Double-click a problem to go to it." Classes="muted" VerticalAlignment="Center" FontSize="11.5" />
+                </StackPanel>
+                <ListBox ItemsSource="{Binding Diagnostics}" DoubleTapped="OnProblemDoubleTapped">
+                  <ListBox.ItemTemplate>
+                    <DataTemplate x:DataType="vm:DiagnosticItem">
+                      <Grid ColumnDefinitions="70,56,*,Auto">
+                        <TextBlock Text="{Binding SeverityText}" Foreground="{Binding Brush}" FontSize="11" FontWeight="Bold" VerticalAlignment="Center" />
+                        <TextBlock Grid.Column="1" Text="{Binding Code}" Classes="muted" FontSize="11" VerticalAlignment="Center" />
+                        <TextBlock Grid.Column="2" Text="{Binding Message}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Message}" VerticalAlignment="Center" />
+                        <TextBlock Grid.Column="3" Text="{Binding Where}" Classes="muted" FontSize="11" Margin="10,0,0,0" VerticalAlignment="Center" />
+                      </Grid>
+                    </DataTemplate>
+                  </ListBox.ItemTemplate>
+                </ListBox>
+              </DockPanel>
+            </TabItem>
+
+            <TabItem Header="Preview log">
+              <DockPanel Margin="8,4,8,8" DataContext="{Binding Preview}" x:DataType="vm:PreviewViewModel">
+                <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Spacing="8" Margin="0,0,0,6">
+                  <TextBlock Text="What the simulated engine did, newest first." Classes="muted" VerticalAlignment="Center" />
+                  <Button Classes="tool" Content="Clear" Command="{Binding ClearLogCommand}" />
+                </StackPanel>
+                <ListBox ItemsSource="{Binding Events}">
+                  <ListBox.ItemTemplate>
+                    <DataTemplate x:DataType="vm:EventItem">
+                      <Grid ColumnDefinitions="60,140,*">
+                        <TextBlock Text="{Binding Time}" Classes="muted" FontFamily="Cascadia Mono,Consolas,monospace" FontSize="11.5" />
+                        <TextBlock Grid.Column="1" Text="{Binding Kind}" Foreground="{Binding Brush}" FontSize="11.5" />
+                        <TextBlock Grid.Column="2" Text="{Binding Message}" FontSize="11.5" TextWrapping="Wrap" />
+                      </Grid>
+                    </DataTemplate>
+                  </ListBox.ItemTemplate>
+                </ListBox>
+              </DockPanel>
+            </TabItem>
+          </TabControl>
+        </Border>
+      </Grid>
+
+      <GridSplitter Grid.Column="3" ResizeDirection="Columns" IsVisible="{Binding ShowRight}" />
+
+      <!-- ===== Right: properties ===== -->
+      <Border Grid.Column="4" Classes="panel" IsVisible="{Binding ShowRight}">
+        <DockPanel Margin="10,8">
+          <TextBlock DockPanel.Dock="Top" Text="PROPERTIES" Classes="header" Margin="0,0,0,8" />
+          <TextBlock DockPanel.Dock="Top" Text="Select a soundscape or a rule." Classes="muted" IsVisible="{Binding !HasEditor}" />
+          <ScrollViewer IsVisible="{Binding HasEditor}">
+            <StackPanel Spacing="10" Margin="0,0,8,12" DataContext="{Binding Editor}" x:DataType="vm:EditorViewModel">
+              <StackPanel Spacing="2">
+                <TextBlock Text="{Binding KindLabel}" Foreground="{Binding KindBrush}" FontSize="11" FontWeight="Bold" />
+                <TextBlock Text="{Binding Title}" FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap" />
+                <TextBlock Text="{Binding Help}" Classes="reading" />
+                <Button Content="Open nested soundscape" Command="{Binding OpenNestedCommand}" IsVisible="{Binding IsNested}" Margin="0,6,0,0" />
+              </StackPanel>
+
+              <ItemsControl ItemsSource="{Binding Fields}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:FieldViewModel">
+                    <StackPanel Spacing="3" Margin="0,0,0,10" ToolTip.Tip="{Binding Tooltip}">
+                      <Grid ColumnDefinitions="*,Auto">
+                        <TextBlock Text="{Binding Label}" Classes="label" VerticalAlignment="Center" />
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="2">
+                          <Button Classes="tool" ToolTip.Tip="Play this wave" IsVisible="{Binding IsWave}" Padding="3,1"
+                                  Command="{ReflectionBinding $parent[ItemsControl].DataContext.PlayWaveCommand}" CommandParameter="{Binding Text}">
+                            <PathIcon Data="{StaticResource IconPlay}" Width="10" Height="10" />
+                          </Button>
+                          <Button Classes="tool" Content="Locate" FontSize="11" Padding="4,1" IsVisible="{Binding IsWave}" ToolTip.Tip="Show in the Asset Browser"
+                                  Command="{ReflectionBinding $parent[ItemsControl].DataContext.LocateWaveCommand}" CommandParameter="{Binding Text}" />
+                          <Button Classes="tool" Content="Use asset" FontSize="11" Padding="4,1" IsVisible="{Binding IsWave}" ToolTip.Tip="Use the file selected in the Asset Browser"
+                                  Command="{ReflectionBinding $parent[ItemsControl].DataContext.UseSelectedAssetCommand}" />
+                          <Button Classes="tool" Padding="3,1" ToolTip.Tip="Remove this key from the file" IsVisible="{Binding IsSet}" Command="{Binding RemoveCommand}">
+                            <PathIcon Data="{StaticResource IconRemove}" Width="9" Height="9" />
+                          </Button>
+                        </StackPanel>
+                      </Grid>
+                      <AutoCompleteBox Text="{Binding Text}" ItemsSource="{Binding Suggestions}" IsVisible="{Binding HasSuggestions}" FilterMode="ContainsOrdinal" MinimumPrefixLength="0" Watermark="(not set)" />
+                      <TextBox Text="{Binding Text}" Watermark="(not set)" DragDrop.AllowDrop="True" IsVisible="{Binding ShowTextBox}" />
+                      <CheckBox IsChecked="{Binding Flag}" IsVisible="{Binding IsFlag}" Content="{Binding Label}" />
+                      <TextBlock Text="{Binding Reading}" Classes="reading" />
+                      <TextBlock Text="{Binding StatusText}" Foreground="{Binding StatusBrush}" FontSize="11.5" TextWrapping="Wrap" IsVisible="{Binding HasStatus}" />
+                    </StackPanel>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+
+              <StackPanel Spacing="6" IsVisible="{Binding HasWaves}">
+                <Grid ColumnDefinitions="*,Auto">
+                  <TextBlock Text="rndwave — one is picked at random for each shot" Classes="label" TextWrapping="Wrap" />
+                  <Button Grid.Column="1" Classes="tool" ToolTip.Tip="Add a wave" Command="{Binding AddWaveCommand}"><PathIcon Data="{StaticResource IconAdd}" /></Button>
+                </Grid>
+                <Border x:Name="WaveDropZone" BorderBrush="{StaticResource BorderBrushSoft}" BorderThickness="1" CornerRadius="4" Padding="6" DragDrop.AllowDrop="True" Background="Transparent">
+                  <StackPanel Spacing="6">
+                    <ItemsControl ItemsSource="{Binding Waves}">
+                      <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:WaveItemViewModel">
+                          <StackPanel Spacing="2" Margin="0,0,0,6">
+                            <Grid ColumnDefinitions="22,*,Auto">
+                              <TextBlock Text="{Binding Number}" Classes="muted" VerticalAlignment="Center" />
+                              <TextBox Grid.Column="1" Text="{Binding Text}" IsEnabled="{Binding IsEditable}" DragDrop.AllowDrop="True" />
+                              <StackPanel Grid.Column="2" Orientation="Horizontal" Margin="2,0,0,0">
+                                <Button Classes="tool" Padding="3,1" ToolTip.Tip="Play" Command="{ReflectionBinding $parent[ItemsControl].DataContext.PlayWaveCommand}" CommandParameter="{Binding Text}">
+                                  <PathIcon Data="{StaticResource IconPlay}" Width="10" Height="10" />
+                                </Button>
+                                <Button Classes="tool" Padding="3,1" Content="⌕" ToolTip.Tip="Show in the Asset Browser" Command="{ReflectionBinding $parent[ItemsControl].DataContext.LocateWaveCommand}" CommandParameter="{Binding Text}" />
+                                <Button Classes="tool" Padding="3,1" ToolTip.Tip="Remove" Command="{ReflectionBinding $parent[ItemsControl].DataContext.RemoveWaveCommand}" CommandParameter="{Binding}">
+                                  <PathIcon Data="{StaticResource IconRemove}" Width="9" Height="9" />
+                                </Button>
+                              </StackPanel>
+                            </Grid>
+                            <TextBlock Text="{Binding StatusText}" Foreground="{Binding StatusBrush}" FontSize="11" Margin="22,0,0,0" TextWrapping="Wrap" />
+                          </StackPanel>
+                        </DataTemplate>
+                      </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <TextBlock Text="Drop sounds from the Asset Browser here to add them." Classes="muted" FontSize="11" />
+                  </StackPanel>
+                </Border>
+              </StackPanel>
+
+              <StackPanel Spacing="4" IsVisible="{Binding HasUnknown}">
+                <TextBlock Text="Other entries (not used by the engine here, kept as they are)" Classes="label" TextWrapping="Wrap" />
+                <ItemsControl ItemsSource="{Binding Unknown}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="x:String">
+                      <TextBlock Text="{Binding}" FontFamily="Cascadia Mono,Consolas,monospace" FontSize="11.5" Foreground="{StaticResource WarningBrush}" TextWrapping="Wrap" />
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </StackPanel>
+            </StackPanel>
+          </ScrollViewer>
+        </DockPanel>
+      </Border>
+    </Grid>
+
+    <!-- ===================== Status bar ===================== -->
+    <Border Grid.Row="2" Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource BorderBrushSoft}" BorderThickness="0,1,0,0" Padding="10,3" Margin="0,4,0,0">
+      <Grid ColumnDefinitions="*,Auto,Auto">
+        <TextBlock Text="{Binding StatusText}" FontSize="11.5" TextTrimming="CharacterEllipsis" />
+        <TextBlock Grid.Column="1" Text="{Binding GameStatus}" FontSize="11.5" Classes="muted" Margin="16,0" TextTrimming="CharacterEllipsis" MaxWidth="520" />
+        <TextBlock Grid.Column="2" Text="{Binding Preview.DeviceText}" FontSize="11.5" Classes="muted" />
+      </Grid>
+    </Border>
+  </Grid>
+</Window>

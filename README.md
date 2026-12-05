@@ -1,0 +1,116 @@
+# Soundscape Tool
+
+A free, open-source (AGPL-3.0-or-later) desktop editor for **Source Engine soundscapes** (`scripts/soundscapes_*.txt`). Open, edit,
+check and listen to soundscapes for Half-Life 2, Team Fortress 2, Garry's Mod, Counter-Strike: Source, Portal and
+other Source games and mods.
+
+## Features
+
+**Editing that never loses data**
+- Lossless KeyValues parser: comments, formatting, duplicate keys (every `wave` of an `rndwave`), `[$WIN32]`-style
+  conditionals and unknown entries are kept exactly as they were. Unchanged files are written back byte for byte.
+- Visual editor for `playlooping`, `playrandom`, `playsoundscape` and soundscape settings (`dsp`, `dsp_player`,
+  `dsp_volume`, `soundmixer`). Every field explains how the engine will read the value, for example *"Not set: pitch
+  0, which the engine refuses to play."*
+- Text editor with syntax colouring, synchronised with the visual editor, plus a side-by-side view.
+- Add, duplicate, reorder and delete soundscapes and rules. Undo and redo cover everything, including typing in the
+  text editor. Saves are atomic.
+
+**Finding the sounds**
+- Detects Steam games automatically, or add any folder that contains a `gameinfo.txt`.
+- Follows the game's `gameinfo.txt` search paths, including VPK archives (and Garry's Mod addons), in engine order.
+- The sound index is cached and updated incrementally, so searching tens of thousands of files is instant.
+- Asset Browser: folders, search, extension filter, play, copy path, show in Explorer, drag a file onto a wave field.
+- Reference checks for every wave: found, missing, found only in another installed game, duplicated (shows which
+  copy the engine uses), unsupported format, invalid path.
+
+**Validation**
+- About 30 checks based on the engine source, such as a loop without a volume (never starts), random pitch 0
+  (refused), a position outside 0–7, nesting cycles and depth over 8, a sound level on an ambient sound (ignored),
+  volumes that positioned sounds refuse, and GoldSrc-compatibility sound levels (256 and up). Double-click a problem
+  to jump to it.
+
+**Preview**
+- Plays a soundscape the way `C_SoundscapeSystem` schedules it: first random shot after half a wait, a new wait and
+  `rndwave` choice per shot, values drawn once or per shot as the engine does, 3-second fades, loop reuse when
+  switching soundscapes, nested soundscapes with volume, position offsets and overrides, the 8-level recursion limit,
+  and the engine's sound-level-to-gain curve and 4-speaker panning.
+- Listener setups: *Console* (like the `playsoundscape` command), *All positions*, *Only one position*,
+  *No positions*, and *Flat mix*.
+- Mute, solo, per-rule gain, forcing one `rndwave` variant, firing a shot now, pitch scale, live update while editing,
+  following the selection, a timeline, active and upcoming sounds, and an event log explaining what the simulated
+  engine did and why.
+- Decodes PCM 8/16/24/32-bit, float, MS-ADPCM, IMA-ADPCM and MP3, and honours the `cue`/`smpl` loop points that
+  make a WAV loop in game.
+
+### What the preview is (and is not)
+
+The preview is a **local simulation of the soundscape rules**, ported from the engine source. It is not the game
+playing the sound. It does **not** simulate DSP room effects (`dsp`), occlusion, Doppler, sound mixers, or the real
+positions of the `env_soundscape` targets in your map: positions are placed around the listener at a distance you
+choose. To hear the final result, test in game. The status bar of the preview says this.
+
+## Download and install
+
+- **Portable**: unzip `SoundscapeTool-<version>-win-x64-portable.zip` anywhere and run `SoundscapeTool.exe`. Settings
+  and caches stay in the `data` folder beside it.
+- **Installer**: `SoundscapeTool-<version>-setup.exe` installs for the current user (no administrator rights needed).
+  Settings go to `%AppData%\SoundscapeTool` and caches to `%LocalAppData%\SoundscapeTool\cache`.
+
+Requires Windows 10 or 11 (x64). The .NET runtime is included.
+
+## Quick start
+
+1. Open the **Assets** tab. Games are detected on first start. Otherwise use **⋯ › Add game folder…** and choose
+   the folder with `gameinfo.txt` (e.g. `…\GarrysMod\garrysmod`).
+2. **File › Open** a soundscape file, or **File › Load game soundscapes…** to open every script the game loads
+   (manifest order, optionally plus `soundscapes_<map>.txt`), so nested soundscapes resolve as in game.
+3. Select a soundscape and press **F5** to listen. Select a rule to edit it on the right.
+4. **Ctrl+S** to save. Files that come from a VPK are saved with **Save as**.
+
+| Shortcut | Action |
+|---|---|
+| Ctrl+N / Ctrl+O / Ctrl+S / Ctrl+Shift+S | New, open, save, save as |
+| Ctrl+Z / Ctrl+Y | Undo, redo |
+| F5 / Shift+F5 / Ctrl+F5 | Play–pause, stop, restart the preview |
+
+## Building from source
+
+Requires the .NET 8 SDK.
+
+```powershell
+dotnet build SoundscapeTool.sln
+dotnet test SoundscapeTool.sln
+dotnet run --project src/SoundscapeTool.App
+./build/publish.ps1 -Version 0.1.0     # portable zip (+ installer when Inno Setup 6 is installed) in artifacts/
+```
+
+Set `SSTOOL_AUDIO_TESTS=1` to also run the test that plays through the real audio device. Set
+`SOUNDSCAPETOOL_HOME=<folder>` to keep settings in a folder of your choice.
+
+## Project layout
+
+| Project | Responsibility |
+|---|---|
+| `SoundscapeTool.KeyValues` | Lossless KeyValues tokenizer, parser, writer and editing API |
+| `SoundscapeTool.Core` | Soundscape model, engine number parsing, validation, reference checks, undo history |
+| `SoundscapeTool.SourceFs` | `gameinfo.txt`, search paths, VPK and GMA archives, Steam discovery, sound index |
+| `SoundscapeTool.Audio` | WAV/ADPCM/MP3 decoding, mixer with resampling and loop points, audio output |
+| `SoundscapeTool.Preview` | The soundscape scheduler and spatialisation ported from the engine, clip cache |
+| `SoundscapeTool.App` | Avalonia user interface (MVVM) |
+| `tests/` | Unit tests, a real-world corpus of soundscape files, and headless UI tests |
+
+How the original editor and the engine were studied, and every behaviour that was ported, is documented in
+[`docs/reverse-engineering`](docs/reverse-engineering/README.md).
+
+## Licence
+
+Copyright (C) 2026 Soundscape Tool contributors.
+
+Soundscape Tool is free software: you can redistribute it and/or modify it under the terms of the GNU Affero General
+Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any
+later version. It is distributed without any warranty; see [`LICENSE`](LICENSE) for the full text. Third-party components and credits are in
+[`THIRD-PARTY-NOTICES.md`](THIRD-PARTY-NOTICES.md). The soundscape files in `tests/corpus` belong to their authors
+and are only used as test data.
+
+Not affiliated with Valve Corporation. Source Engine and the game names are trademarks of their owners.

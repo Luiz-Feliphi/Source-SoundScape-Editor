@@ -1,0 +1,522 @@
+using System.Collections.Concurrent;
+using System.Collections.ObjectModel;
+using Avalonia.Media;
+using Avalonia.Threading;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using SoundscapeTool.App.Services;
+using SoundscapeTool.Core.Model;
+using SoundscapeTool.KeyValues;
+using SoundscapeTool.Preview;
+
+namespace SoundscapeTool.App.ViewModels;
+
+public sealed record ListenerPreset(string Id, string Label, string Description);
+
+/// <summary>A sound playing now (one row of the Active sounds list).</summary>
+public sealed partial class ActiveSoundItem : ObservableObject
+{
+    public ActiveSoundItem(int voiceId) => VoiceId = voiceId;
+
+    public int VoiceId { get; }
+
+    [ObservableProperty]
+    private string _wave = string.Empty;
+
+    [ObservableProperty]
+    private string _source = string.Empty;
+
+    [ObservableProperty]
+    private string _details = string.Empty;
+
+    [ObservableProperty]
+    private double _volume;
+
+    [ObservableProperty]
+    private double _progress;
+
+    [ObservableProperty]
+    private double _meter;
+
+    [ObservableProperty]
+    private IBrush _brush = Palette.Loop;
+
+    [ObservableProperty]
+    private double _opacity = 1;
+}
+
+public sealed record TimelineSegment(int VoiceId, KvNode Lane, double Start, double End, IBrush Brush, string Wave, bool Loop, double Volume);
+
+public sealed record TimelineMarker(KvNode Lane, double Time, IBrush Brush);
+
+/// <summary>What the timeline control draws: the last <see cref="Window"/> seconds and the next random shots.</summary>
+public sealed class TimelineModel
+{
+    public double Now { get; set; }
+
+    public double Window { get; set; } = 30;
+
+    public IReadOnlyList<(KvNode Lane, string Label, IBrush Brush)> Lanes { get; set; } = Array.Empty<(KvNode, string, IBrush)>();
+
+    public IReadOnlyList<TimelineSegment> Segments { get; set; } = Array.Empty<TimelineSegment>();
+
+    public IReadOnlyList<TimelineMarker> Upcoming { get; set; } = Array.Empty<TimelineMarker>();
+}
+
+/// <summary>Transport, listener setup, active sounds, timeline and event log of the soundscape preview.</summary>
+public sealed partial class PreviewViewModel : ObservableObject, IDisposable
+{
+    public const string ModeDescription =
+        "Local simulation of the engine's soundscape rules (C_SoundscapeSystem): timing, random choices, fades, volume, pitch, " +
+        "sound levels and 4-speaker panning as in the Source code. Not simulated: DSP/room effects, occlusion, Doppler, sound mixers, " +
+        "and the real entity positions of your map. This is not the game playing the sound.";
+
+    private readonly MainViewModel _main;
+    private readonly AudioService _audio;
+    private readonly DispatcherTimer _timer;
+    private readonly ConcurrentQueue<PreviewEvent> _pendingEvents = new();
+    private readonly Dictionary<int, ActiveSoundItem> _activeById = new();
+    private readonly Dictionary<int, TimelineSegment> _openSegments = new();
+    private readonly List<TimelineSegment> _closedSegments = new();
+    private PreviewEngine? _subscribed;
+    private CancellationTokenSource? _startCts;
+    private DispatcherTimer? _liveTimer;
+    private double _lastTime = -1;
+
+    [ObservableProperty]
+    private bool _isPlaying;
+
+    [ObservableProperty]
+    private bool _isPaused;
+
+    [ObservableProperty]
+    private string _status = "Select a soundscape and press Play.";
+
+    [ObservableProperty]
+    private string _playingName = string.Empty;
+
+    [ObservableProperty]
+    private string _clock = "0:00.0";
+
+    [ObservableProperty]
+    private ListenerPreset _selectedPreset;
+
+    [ObservableProperty]
+    private double _distance = 128;
+
+    [ObservableProperty]
+    private int _onlyPosition;
+
+    [ObservableProperty]
+    private double _masterVolume;
+
+    [ObservableProperty]
+    private double _pitchScale = 1.0;
+
+    [ObservableProperty]
+    private bool _liveUpdate;
+
+    [ObservableProperty]
+    private bool _followSelection;
+
+    [ObservableProperty]
+    private string _deviceText = "Audio device opens on first play.";
+
+    [ObservableProperty]
+    private TimelineModel _timeline = new();
+
+    [ObservableProperty]
+    private int _timelineVersion;
+
+    public PreviewViewModel(MainViewModel main, AudioService audio, AppSettings settings)
+    {
+        _main = main;
+        _audio = audio;
+        Presets = new[]
+        {
+            new ListenerPreset("console", "Console (playsoundscape)", "Like the playsoundscape console command: positions 0–2 around you, position 3 and up unset."),
+            new ListenerPreset("all", "All positions set", "Every position 0–7 is set, each at the chosen distance and its own direction."),
+            new ListenerPreset("only", "Only one position", "Only the chosen position is set; sounds at other positions are silent."),
+            new ListenerPreset("none", "No positions", "No position is set: only ambient sounds play."),
+            new ListenerPreset("flat", "Flat mix", "Every sound centred at full level: hear the material without distance or panning."),
+        };
+        _selectedPreset = Presets.FirstOrDefault(p => p.Id == settings.ListenerPreset) ?? Presets[0];
+        _distance = settings.ListenerDistance;
+        _onlyPosition = Math.Clamp(settings.ListenerPosition, 0, 7);
+        _masterVolume = settings.MasterVolume;
+        _liveUpdate = settings.LiveUpdate;
+        _followSelection = settings.FollowSelection;
+        _audio.MasterVolume = (float)_masterVolume;
+        _timer = new DispatcherTimer(TimeSpan.FromMilliseconds(50), DispatcherPriority.Background, (_, _) => Poll());
+    }
+
+    public IReadOnlyList<ListenerPreset> Presets { get; }
+
+    public IReadOnlyList<int> PositionChoices { get; } = Enumerable.Range(0, 8).ToList();
+
+    public bool ShowDistance => SelectedPreset.Id is "all" or "only" or "console";
+
+    public bool ShowOnlyPosition => SelectedPreset.Id == "only";
+
+    public string Mode => ModeDescription;
+
+    public ObservableCollection<ActiveSoundItem> ActiveSounds { get; } = new();
+
+    public ObservableCollection<string> Upcoming { get; } = new();
+
+    public ObservableCollection<EventItem> Events { get; } = new();
+
+    public PreviewControls CurrentControls => _audio.Engine?.Controls ?? PreviewControls.Empty;
+
+    public ListenerSetup BuildListener() => SelectedPreset.Id switch
+    {
+        "all" => ListenerSetup.AllPositions(Distance),
+        "only" => ListenerSetup.OnlyPosition(OnlyPosition, Distance),
+        "none" => ListenerSetup.NoPositions(),
+        "flat" => ListenerSetup.Flat(),
+        _ => ListenerSetup.ConsoleCommand(Distance / Math.Sqrt(2)),
+    };
+
+    partial void OnSelectedPresetChanged(ListenerPreset value)
+    {
+        OnPropertyChanged(nameof(ShowDistance));
+        OnPropertyChanged(nameof(ShowOnlyPosition));
+        _main.Settings.ListenerPreset = value.Id;
+        RestartIfPlaying();
+    }
+
+    partial void OnDistanceChanged(double value)
+    {
+        _main.Settings.ListenerDistance = value;
+        RestartIfPlaying();
+    }
+
+    partial void OnOnlyPositionChanged(int value)
+    {
+        _main.Settings.ListenerPosition = value;
+        RestartIfPlaying();
+    }
+
+    partial void OnMasterVolumeChanged(double value)
+    {
+        _audio.MasterVolume = (float)value;
+        _main.Settings.MasterVolume = value;
+    }
+
+    partial void OnPitchScaleChanged(double value) => Engine()?.SetPitchScale(value);
+
+    partial void OnLiveUpdateChanged(bool value) => _main.Settings.LiveUpdate = value;
+
+    partial void OnFollowSelectionChanged(bool value) => _main.Settings.FollowSelection = value;
+
+    private PreviewEngine? Engine()
+    {
+        if (!_audio.EnsureOpen())
+        {
+            Status = _audio.Error ?? "No audio output.";
+            return null;
+        }
+
+        var engine = _audio.Engine!;
+        if (!ReferenceEquals(engine, _subscribed))
+        {
+            engine.EventRaised += e => _pendingEvents.Enqueue(e);
+            _subscribed = engine;
+            DeviceText = _audio.DeviceDescription;
+        }
+
+        return engine;
+    }
+
+    [RelayCommand]
+    private Task Play() => IsPaused ? ResumeAsync() : StartAsync(_main.SelectedSoundscape?.Soundscape, restart: false);
+
+    [RelayCommand]
+    private void Pause()
+    {
+        if (!IsPlaying)
+        {
+            return;
+        }
+
+        _audio.Pause();
+        IsPaused = true;
+        Status = "Paused.";
+    }
+
+    [RelayCommand]
+    private void Stop()
+    {
+        _startCts?.Cancel();
+        _audio.Engine?.Stop();
+        IsPlaying = false;
+        IsPaused = false;
+        _timer.Stop();
+        Poll();
+        ActiveSounds.Clear();
+        _activeById.Clear();
+        Upcoming.Clear();
+        Status = "Stopped.";
+    }
+
+    [RelayCommand]
+    private Task Restart()
+    {
+        var target = _main.SelectedSoundscape?.Soundscape;
+        _audio.Engine?.Stop();
+        return StartAsync(target, restart: true);
+    }
+
+    [RelayCommand]
+    private void ResetControls()
+    {
+        Engine()?.ResetControls();
+        PitchScale = 1.0;
+        _main.RefreshRuleControls();
+    }
+
+    [RelayCommand]
+    private void TriggerRule(RuleViewModel? rule)
+    {
+        if (rule?.Rule is RandomRule && IsPlaying)
+        {
+            Engine()?.TriggerRandom(rule.Rule.Node);
+        }
+    }
+
+    [RelayCommand]
+    private void ClearLog() => Events.Clear();
+
+    private Task ResumeAsync()
+    {
+        _audio.Resume();
+        IsPaused = false;
+        Status = "Playing " + PlayingName;
+        _timer.Start();
+        return Task.CompletedTask;
+    }
+
+    /// <summary>Starts (or switches to) a soundscape. Files are decoded in the background first.</summary>
+    public async Task StartAsync(Soundscape? soundscape, bool restart)
+    {
+        if (soundscape is null)
+        {
+            Status = "Select a soundscape first.";
+            return;
+        }
+
+        var engine = Engine();
+        if (engine is null)
+        {
+            return;
+        }
+
+        _startCts?.Cancel();
+        var cts = _startCts = new CancellationTokenSource();
+        var program = PreviewProgram.Build(soundscape, _main.Library);
+        var listener = BuildListener();
+        Status = $"Loading sounds for {soundscape.Name}…";
+        IReadOnlyList<ClipResult> loaded;
+        try
+        {
+            loaded = await Task.Run(() => engine.Preload(program, cts.Token), cts.Token);
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+
+        if (cts.IsCancellationRequested)
+        {
+            return;
+        }
+
+        if (restart)
+        {
+            ResetTimeline();
+        }
+
+        engine.SetPitchScale(PitchScale);
+        engine.Start(program, listener);
+        _audio.Resume();
+        IsPlaying = true;
+        IsPaused = false;
+        PlayingName = soundscape.Name;
+        int missing = loaded.Count(r => !r.Ok);
+        Status = $"Playing {soundscape.Name} · {listener.Name}" + (missing > 0 ? $" · {missing} file(s) could not be loaded (see log)" : string.Empty);
+        _timer.Start();
+    }
+
+    /// <summary>Called after an edit: restarts the scheduler with the new rules (the engine keeps matching loops).</summary>
+    public void OnScriptEdited()
+    {
+        if (!IsPlaying || !LiveUpdate)
+        {
+            return;
+        }
+
+        _liveTimer?.Stop();
+        _liveTimer = new DispatcherTimer(TimeSpan.FromMilliseconds(350), DispatcherPriority.Background, (sender, args) =>
+        {
+            ((DispatcherTimer)sender!).Stop();
+            _ = StartAsync(_main.Library.Find(PlayingName) ?? _main.SelectedSoundscape?.Soundscape, restart: false);
+        });
+        _liveTimer.Start();
+    }
+
+    public void OnSelectionChanged(Soundscape? soundscape)
+    {
+        if (IsPlaying && FollowSelection && soundscape is not null && !string.Equals(soundscape.Name, PlayingName, StringComparison.OrdinalIgnoreCase))
+        {
+            _ = StartAsync(soundscape, restart: false);
+        }
+    }
+
+    private void RestartIfPlaying()
+    {
+        if (IsPlaying)
+        {
+            _ = StartAsync(_main.Library.Find(PlayingName), restart: false);
+        }
+    }
+
+    public void SetMuted(KvNode rule, bool muted) => Engine()?.SetMuted(rule, muted);
+
+    public void SetSolo(KvNode rule, bool solo) => Engine()?.SetSolo(rule, solo);
+
+    public void SetLayerGain(KvNode rule, double gain) => Engine()?.SetLayerGain(rule, gain);
+
+    public void SetForcedVariant(KvNode rule, int? index) => Engine()?.SetForcedVariant(rule, index);
+
+    private void ResetTimeline()
+    {
+        _openSegments.Clear();
+        _closedSegments.Clear();
+        _lastTime = -1;
+    }
+
+    private void Poll()
+    {
+        while (_pendingEvents.TryDequeue(out var e))
+        {
+            Events.Insert(0, new EventItem(e));
+            if (Events.Count > 300)
+            {
+                Events.RemoveAt(Events.Count - 1);
+            }
+        }
+
+        var engine = _audio.Engine;
+        if (engine is null)
+        {
+            return;
+        }
+
+        var snap = engine.Snapshot();
+        if (snap.Time < _lastTime)
+        {
+            ResetTimeline();
+        }
+
+        _lastTime = snap.Time;
+        Clock = TimeSpan.FromSeconds(snap.Time).ToString(snap.Time >= 3600 ? @"h\:mm\:ss\.f" : @"m\:ss\.f");
+
+        // Active sounds list.
+        var seen = new HashSet<int>();
+        foreach (var s in snap.Sounds)
+        {
+            seen.Add(s.VoiceId);
+            if (!_activeById.TryGetValue(s.VoiceId, out var item))
+            {
+                item = new ActiveSoundItem(s.VoiceId);
+                _activeById[s.VoiceId] = item;
+                ActiveSounds.Add(item);
+            }
+
+            item.Wave = s.Wave;
+            item.Source = string.Join(" › ", s.Origin.Chain.Count > 1 ? new[] { s.Origin.Soundscape, s.Origin.RuleKey } : new[] { s.Origin.RuleKey }) +
+                          (s.Ambient ? " · ambient" : $" · position {s.PositionIndex}");
+            item.Details = $"vol {s.EngineVolume:0.00}" + (s.FromLoopRule && Math.Abs(s.TargetVolume - s.EngineVolume) > 0.005 ? $" → {s.TargetVolume:0.00}" : string.Empty) +
+                           $" · pitch {s.Pitch}" + (s.Ambient ? string.Empty : $" · {s.SoundLevel} dB") + (s.FileLoops ? " · looped file" : string.Empty);
+            item.Volume = s.EngineVolume;
+            item.Progress = s.Duration > 0 ? (s.PositionSeconds % s.Duration) / s.Duration : 0;
+            item.Meter = Math.Min(1, s.Peak);
+            item.Brush = s.FromLoopRule ? Palette.Loop : Palette.Random;
+            item.Opacity = s.Audible ? 1 : 0.45;
+
+            var lane = s.Origin.Chain[0];
+            if (_openSegments.TryGetValue(s.VoiceId, out var seg))
+            {
+                _openSegments[s.VoiceId] = seg with { End = snap.Time, Volume = s.EngineVolume };
+            }
+            else
+            {
+                _openSegments[s.VoiceId] = new TimelineSegment(s.VoiceId, lane, Math.Max(0, snap.Time - s.PositionSeconds), snap.Time,
+                    s.FromLoopRule ? Palette.Loop : Palette.Random, s.Wave, s.FromLoopRule, s.EngineVolume);
+            }
+        }
+
+        foreach (var id in _activeById.Keys.Where(id => !seen.Contains(id)).ToList())
+        {
+            ActiveSounds.Remove(_activeById[id]);
+            _activeById.Remove(id);
+        }
+
+        foreach (var id in _openSegments.Keys.Where(id => !seen.Contains(id)).ToList())
+        {
+            _closedSegments.Add(_openSegments[id]);
+            _openSegments.Remove(id);
+        }
+
+        double window = Timeline.Window;
+        _closedSegments.RemoveAll(seg => seg.End < snap.Time - window);
+
+        Upcoming.Clear();
+        foreach (var u in snap.Upcoming.OrderBy(u => u.NextPlayTime).Take(12))
+        {
+            Upcoming.Add($"in {Math.Max(0, u.NextPlayTime - snap.Time):0.0} s · {u.Origin.Soundscape} › {u.Origin.RuleKey} ({u.WaveCount} wave{(u.WaveCount == 1 ? string.Empty : "s")})");
+        }
+
+        _main.UpdateRuleActivity(snap);
+        Timeline = new TimelineModel
+        {
+            Now = snap.Time,
+            Window = window,
+            Lanes = _main.TimelineLanes(),
+            Segments = _closedSegments.Concat(_openSegments.Values).ToList(),
+            Upcoming = snap.Upcoming.Select(u => new TimelineMarker(u.Origin.Chain[0], u.NextPlayTime, Palette.Random)).ToList(),
+        };
+    }
+
+    public void Dispose()
+    {
+        _timer.Stop();
+        _startCts?.Cancel();
+    }
+}
+
+public sealed class EventItem
+{
+    public EventItem(PreviewEvent e)
+    {
+        Time = TimeSpan.FromSeconds(e.Time).ToString(@"m\:ss\.f");
+        Kind = e.Kind.ToString();
+        Message = e.Message;
+        Brush = e.Kind switch
+        {
+            PreviewEventKind.MissingFile or PreviewEventKind.UnknownSoundscape or PreviewEventKind.RecursionLimit or PreviewEventKind.EmitRejected => Palette.Error,
+            PreviewEventKind.NotPlayed or PreviewEventKind.PositionUnavailable or PreviewEventKind.PitchZero or PreviewEventKind.NotSimulated => Palette.Warning,
+            PreviewEventKind.RandomPlayed => Palette.Random,
+            PreviewEventKind.LoopStarted or PreviewEventKind.LoopReused or PreviewEventKind.LoopRestarted => Palette.Loop,
+            _ => Palette.Muted,
+        };
+    }
+
+    public string Time { get; }
+
+    public string Kind { get; }
+
+    public string Message { get; }
+
+    public IBrush Brush { get; }
+}

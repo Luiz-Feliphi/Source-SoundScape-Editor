@@ -1,0 +1,113 @@
+<Application xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="SoundscapeTool.App.SoundscapeApp"
+             RequestedThemeVariant="Dark">
+
+  <Application.Resources>
+    <ResourceDictionary>
+      <!-- Palette: graphite surfaces, amber accent; one colour per rule type. -->
+      <Color x:Key="SurfaceColor">#16181B</Color>
+      <Color x:Key="PanelColor">#1C1F23</Color>
+      <Color x:Key="PanelRaisedColor">#23272C</Color>
+      <Color x:Key="BorderColor">#30353C</Color>
+      <Color x:Key="TextColor">#DCE0E6</Color>
+      <Color x:Key="MutedColor">#8B939E</Color>
+      <Color x:Key="AccentColor">#E6A23C</Color>
+      <Color x:Key="LoopColor">#4DB6C2</Color>
+      <Color x:Key="RandomColor">#E6A23C</Color>
+      <Color x:Key="NestedColor">#9D84E3</Color>
+      <Color x:Key="ErrorColor">#E5534B</Color>
+      <Color x:Key="WarningColor">#D6A42E</Color>
+      <Color x:Key="InfoColor">#5C9DDB</Color>
+      <Color x:Key="OkColor">#58AE5C</Color>
+
+      <SolidColorBrush x:Key="SurfaceBrush" Color="{StaticResource SurfaceColor}" />
+      <SolidColorBrush x:Key="PanelBrush" Color="{StaticResource PanelColor}" />
+      <SolidColorBrush x:Key="PanelRaisedBrush" Color="{StaticResource PanelRaisedColor}" />
+      <SolidColorBrush x:Key="BorderBrushSoft" Color="{StaticResource BorderColor}" />
+      <SolidColorBrush x:Key="TextBrush" Color="{StaticResource TextColor}" />
+      <SolidColorBrush x:Key="MutedBrush" Color="{StaticResource MutedColor}" />
+      <SolidColorBrush x:Key="AccentBrush" Color="{StaticResource AccentColor}" />
+      <SolidColorBrush x:Key="LoopBrush" Color="{StaticResource LoopColor}" />
+      <SolidColorBrush x:Key="RandomBrush" Color="{StaticResource RandomColor}" />
+      <SolidColorBrush x:Key="NestedBrush" Color="{StaticResource NestedColor}" />
+      <SolidColorBrush x:Key="ErrorBrush" Color="{StaticResource ErrorColor}" />
+      <SolidColorBrush x:Key="WarningBrush" Color="{StaticResource WarningColor}" />
+      <SolidColorBrush x:Key="InfoBrush" Color="{StaticResource InfoColor}" />
+      <SolidColorBrush x:Key="OkBrush" Color="{StaticResource OkColor}" />
+
+      <!-- Icons drawn for this project (simple geometry). -->
+      <StreamGeometry x:Key="IconPlay">M4,2 L14,8 L4,14 Z</StreamGeometry>
+      <StreamGeometry x:Key="IconPause">M3,2 H6.5 V14 H3 Z M9.5,2 H13 V14 H9.5 Z</StreamGeometry>
+      <StreamGeometry x:Key="IconStop">M3,3 H13 V13 H3 Z</StreamGeometry>
+      <StreamGeometry x:Key="IconRestart">M8,2 A6,6 0 1 0 14,8 H12 A4,4 0 1 1 8,4 V6.5 L11.5,3 L8,-0.5 Z</StreamGeometry>
+      <StreamGeometry x:Key="IconLoop">M2,8 A4,4 0 0 1 6,4 H11 V2 L14,5 L11,8 V6 H6 A2,2 0 0 0 4,8 Z M14,8 A4,4 0 0 1 10,12 H5 V14 L2,11 L5,8 V10 H10 A2,2 0 0 0 12,8 Z</StreamGeometry>
+      <StreamGeometry x:Key="IconRandom">M2,4 H5 L11,12 H12 V10 L15,13 L12,16 V14 H10 L4,6 H2 Z M2,12 H4 L6,9.5 L7.2,11.2 L5,14 H2 Z M10,2 H12 V0 L15,3 L12,6 V4 H11 L9.2,6.4 L8,4.7 Z</StreamGeometry>
+      <StreamGeometry x:Key="IconNested">M1,2 H9 V6 H1 Z M5,6 V12 H8 V10 H15 V14 H8 V12 M5,9 H8</StreamGeometry>
+      <StreamGeometry x:Key="IconAdd">M7,2 H9 V7 H14 V9 H9 V14 H7 V9 H2 V7 H7 Z</StreamGeometry>
+      <StreamGeometry x:Key="IconRemove">M2,7 H14 V9 H2 Z</StreamGeometry>
+      <StreamGeometry x:Key="IconUp">M8,3 L13,9 H10 V13 H6 V9 H3 Z</StreamGeometry>
+      <StreamGeometry x:Key="IconDown">M8,13 L3,7 H6 V3 H10 V7 H13 Z</StreamGeometry>
+      <StreamGeometry x:Key="IconCopy">M5,1 H14 V11 H12 V3 H5 Z M2,4 H11 V15 H2 Z</StreamGeometry>
+      <StreamGeometry x:Key="IconFolder">M1,3 H6 L8,5 H15 V14 H1 Z</StreamGeometry>
+      <StreamGeometry x:Key="IconFile">M3,1 H10 L13,4 V15 H3 Z</StreamGeometry>
+      <StreamGeometry x:Key="IconSpeaker">M2,6 H5 L9,2 V14 L5,10 H2 Z M11,5 A4,4 0 0 1 11,11 L10.2,10 A2.6,2.6 0 0 0 10.2,6 Z</StreamGeometry>
+    </ResourceDictionary>
+  </Application.Resources>
+
+  <Application.Styles>
+    <FluentTheme>
+      <FluentTheme.Palettes>
+        <ColorPaletteResources x:Key="Dark"
+                               Accent="#E6A23C"
+                               AltHigh="#16181B"
+                               RegionColor="#1C1F23"
+                               ChromeMediumLow="#23272C"
+                               BaseHigh="#DCE0E6" />
+      </FluentTheme.Palettes>
+    </FluentTheme>
+    <StyleInclude Source="avares://AvaloniaEdit/Themes/Fluent/AvaloniaEdit.xaml" />
+
+    <Style Selector="Window">
+      <Setter Property="Background" Value="{StaticResource SurfaceBrush}" />
+      <Setter Property="FontSize" Value="13" />
+    </Style>
+    <Style Selector="TextBlock.muted">
+      <Setter Property="Foreground" Value="{StaticResource MutedBrush}" />
+    </Style>
+    <Style Selector="TextBlock.header">
+      <Setter Property="FontSize" Value="11" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="LetterSpacing" Value="1" />
+      <Setter Property="Foreground" Value="{StaticResource MutedBrush}" />
+    </Style>
+    <Style Selector="Border.panel">
+      <Setter Property="Background" Value="{StaticResource PanelBrush}" />
+      <Setter Property="BorderBrush" Value="{StaticResource BorderBrushSoft}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="6" />
+    </Style>
+    <Style Selector="Button.tool">
+      <Setter Property="Padding" Value="6,4" />
+      <Setter Property="MinWidth" Value="28" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+    </Style>
+    <Style Selector="Button.tool PathIcon">
+      <Setter Property="Width" Value="13" />
+      <Setter Property="Height" Value="13" />
+    </Style>
+    <Style Selector="Button.accent">
+      <Setter Property="Background" Value="{StaticResource AccentBrush}" />
+      <Setter Property="Foreground" Value="#16181B" />
+    </Style>
+    <Style Selector="GridSplitter">
+      <Setter Property="Background" Value="Transparent" />
+    </Style>
+    <Style Selector="TabItem">
+      <Setter Property="FontSize" Value="13" />
+      <Setter Property="MinHeight" Value="30" />
+      <Setter Property="Padding" Value="10,2" />
+    </Style>
+  </Application.Styles>
+</Application>
