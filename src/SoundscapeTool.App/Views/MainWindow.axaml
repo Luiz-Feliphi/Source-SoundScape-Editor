@@ -8,6 +8,7 @@
         x:Class="SoundscapeTool.App.Views.MainWindow"
         x:DataType="vm:MainViewModel"
         Title="{Binding WindowTitle}"
+        Icon="avares://SoundscapeTool/Assets/SoundScapeEditor-logo.ico"
         Width="1480" Height="920" MinWidth="980" MinHeight="620"
         WindowStartupLocation="CenterScreen">
 
@@ -860,12 +861,16 @@
                              ToolTip.Tip="Verified: the key lists and fade were read from that game's client.dll. Not verified: taken from the leaked 2013-era engine source only." />
                   <StackPanel Orientation="Horizontal" IsVisible="{Binding ShowListenerOrigin}" Margin="10,0,0,0" VerticalAlignment="Center"
                               ToolTip.Tip="Where the listener stands in the map and which way it faces (yaw, degrees). Used for sounds given as a map point (origin, ambientoriginoverride).">
-                    <TextBlock Text="Listener at" Classes="muted" VerticalAlignment="Center" Margin="0,0,4,0" />
-                    <NumericUpDown Value="{Binding ListenerX}" Increment="64" FormatString="0" Width="92" ToolTip.Tip="X" />
-                    <NumericUpDown Value="{Binding ListenerY}" Increment="64" FormatString="0" Width="92" Margin="2,0" ToolTip.Tip="Y" />
-                    <NumericUpDown Value="{Binding ListenerZ}" Increment="64" FormatString="0" Width="92" ToolTip.Tip="Z" />
-                    <TextBlock Text="yaw" Classes="muted" VerticalAlignment="Center" Margin="6,0,4,0" />
-                    <NumericUpDown Value="{Binding ListenerYaw}" Minimum="-180" Maximum="180" Increment="15" FormatString="0" Width="80" ToolTip.Tip="Yaw in degrees: 0 faces +X, 90 faces +Y" />
+                    <TextBlock Text="Listener at" Classes="muted" VerticalAlignment="Center" Margin="0,0,8,0" />
+                    <TextBlock Text="X" Classes="muted" VerticalAlignment="Center" Margin="0,0,4,0" />
+                    <NumericUpDown Value="{Binding ListenerX}" Increment="64" FormatString="0" Width="72" ShowButtonSpinner="False" ToolTip.Tip="X (mouse wheel: ±64)" />
+                    <TextBlock Text="Y" Classes="muted" VerticalAlignment="Center" Margin="10,0,4,0" />
+                    <NumericUpDown Value="{Binding ListenerY}" Increment="64" FormatString="0" Width="72" ShowButtonSpinner="False" ToolTip.Tip="Y (mouse wheel: ±64)" />
+                    <TextBlock Text="Z" Classes="muted" VerticalAlignment="Center" Margin="10,0,4,0" />
+                    <NumericUpDown Value="{Binding ListenerZ}" Increment="64" FormatString="0" Width="72" ShowButtonSpinner="False" ToolTip.Tip="Z (mouse wheel: ±64)" />
+                    <TextBlock Text="Yaw" Classes="muted" VerticalAlignment="Center" Margin="14,0,4,0" />
+                    <NumericUpDown Value="{Binding ListenerYaw}" Minimum="-180" Maximum="180" Increment="15" FormatString="0" Width="60" ShowButtonSpinner="False" ToolTip.Tip="Yaw in degrees: 0 faces +X, 90 faces +Y (mouse wheel: ±15)" />
+                    <TextBlock Text="°" Classes="muted" VerticalAlignment="Center" Margin="3,0,0,0" />
                   </StackPanel>
                 </WrapPanel>
                 <Border DockPanel.Dock="Top" Background="#1E2A33" CornerRadius="4" Padding="8,4" Margin="0,0,0,6" ToolTip.Tip="{Binding Mode}">

@@ -29,6 +29,7 @@ SolidCompression=yes
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 UninstallDisplayIcon={app}\SoundscapeTool.exe
+SetupIconFile=..\src\SoundscapeTool.App\Assets\SoundScapeEditor-logo.ico
 WizardStyle=modern
 
 [Files]
