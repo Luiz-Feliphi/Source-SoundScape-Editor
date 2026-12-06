@@ -174,9 +174,13 @@
                     </StackPanel>
                   </TreeDataTemplate>
                   <DataTemplate DataType="vm:SoundscapeItem">
-                    <StackPanel Margin="0,1">
-                      <TextBlock Text="{Binding Name}" />
-                      <TextBlock Text="{Binding Summary}" Classes="muted" FontSize="11" />
+                    <StackPanel Orientation="Horizontal" Spacing="7" Margin="0,1">
+                      <Image Source="avares://SoundscapeTool/Assets/soundscape.png" Width="20" Height="20" VerticalAlignment="Center"
+                             RenderOptions.BitmapInterpolationMode="HighQuality" />
+                      <StackPanel>
+                        <TextBlock Text="{Binding Name}" />
+                        <TextBlock Text="{Binding Summary}" Classes="muted" FontSize="11" />
+                      </StackPanel>
                     </StackPanel>
                   </DataTemplate>
                 </TreeView.DataTemplates>
