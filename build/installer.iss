@@ -2,7 +2,7 @@
 ; Installs per user (no administrator rights) and does not take over any file association.
 
 #ifndef AppVersion
-  #define AppVersion "0.1.0"
+  #define AppVersion "1.0.0"
 #endif
 #ifndef PublishDir
   #define PublishDir "..\artifacts\publish-win-x64"
