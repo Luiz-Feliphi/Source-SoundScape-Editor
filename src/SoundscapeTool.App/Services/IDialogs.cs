@@ -9,7 +9,7 @@ public interface IDialogs
     /// <summary>Shows the choices as large buttons; returns the chosen <see cref="DialogChoice.Id"/>, or null when cancelled.</summary>
     Task<string?> ChooseAsync(string title, string message, IReadOnlyList<DialogChoice> choices);
 
-    Task<IReadOnlyList<string>> OpenFilesAsync(string title);
+    Task<IReadOnlyList<string>> OpenFilesAsync(string title, bool allowMultiple = true, string? startingFolder = null);
 
     Task<string?> OpenFolderAsync(string title);
 

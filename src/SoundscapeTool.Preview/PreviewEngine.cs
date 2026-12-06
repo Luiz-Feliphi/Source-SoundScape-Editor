@@ -243,8 +243,12 @@ public sealed class PreviewEngine : IDisposable
         return results;
     }
 
-    /// <summary>Stops every sound of this preview immediately (not an engine transition).</summary>
-    public void Stop() => _commands.Enqueue(StopNow);
+    /// <summary>Stops every sound of this preview immediately (not an engine transition) and resets the clock.</summary>
+    public void Stop() => _commands.Enqueue(() =>
+    {
+        StopNow();
+        _time = 0;
+    });
 
     /// <summary>Makes a <c>playrandom</c> rule fire on the next block.</summary>
     public void TriggerRandom(KvNode rule) => _commands.Enqueue(() =>

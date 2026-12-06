@@ -258,6 +258,7 @@ public sealed partial class PreviewViewModel : ObservableObject, IDisposable
     {
         _startCts?.Cancel();
         _audio.Engine?.Stop();
+        _audio.Pause(); // otherwise the device keeps pulling silent samples, and the mixer clock keeps ticking
         IsPlaying = false;
         IsPaused = false;
         _timer.Stop();
@@ -265,6 +266,8 @@ public sealed partial class PreviewViewModel : ObservableObject, IDisposable
         ActiveSounds.Clear();
         _activeById.Clear();
         Upcoming.Clear();
+        Clock = "0:00.0";
+        _lastTime = -1;
         Status = "Stopped.";
     }
 

@@ -71,6 +71,9 @@ public sealed class AppSettings
     /// project's own <c>tests/corpus</c> when running from a source checkout). Never bundled with the application itself.</summary>
     public string? ReferenceLibraryFolder { get; set; }
 
+    /// <summary>Last folder the Audio editor's "Open sound" picker opened a file from, so it starts there next time.</summary>
+    public string? LastSoundFolder { get; set; }
+
     public static AppSettings Load()
     {
         try

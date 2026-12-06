@@ -184,7 +184,7 @@ public sealed partial class AudioEditorViewModel : ObservableObject
     [RelayCommand]
     private async Task OpenFileAsync()
     {
-        var files = await _main.Dialogs.OpenFilesAsync("Open a sound (WAV or MP3)");
+        var files = await _main.Dialogs.OpenFilesAsync("Open a sound (WAV or MP3)", allowMultiple: false, startingFolder: _main.Settings.LastSoundFolder ?? SoundRoot);
         if (files.Count > 0)
         {
             await OpenFileAsync(files[0]);
@@ -193,6 +193,7 @@ public sealed partial class AudioEditorViewModel : ObservableObject
 
     public async Task OpenFileAsync(string path)
     {
+        _main.Settings.LastSoundFolder = Path.GetDirectoryName(path);
         await LoadAsync(() => File.ReadAllBytes(path), path, Path.GetFileNameWithoutExtension(path));
     }
 

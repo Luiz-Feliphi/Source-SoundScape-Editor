@@ -2,23 +2,23 @@
 <!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
 <svg width="100%" height="100%" viewBox="0 0 16 16" version="1.1" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" xml:space="preserve" xmlns:serif="http://www.serif.com/" style="fill-rule:evenodd;clip-rule:evenodd;stroke-linejoin:round;stroke-miterlimit:2;">
     <g transform="matrix(0.673608,0,0,0.805305,6.56949,1.662413)">
-        <path d="M7,2L9,2L9,7L14,7L14,9L9,9L9,14L7,14L7,9L2,9L2,7L7,7L7,2Z" style="fill-rule:nonzero;"/>
+        <path d="M7,2L9,2L9,7L14,7L14,9L9,9L9,14L7,14L7,9L2,9L2,7L7,7L7,2Z" style="fill:white;fill-rule:nonzero;"/>
     </g>
     <g>
         <g transform="matrix(1.395,0,0,1.017015,-0.209406,-0.026524)">
-            <path d="M5.574,3.357L5.574,12.634C5.574,13.626 4.986,14.432 4.263,14.432L1.642,14.432C0.918,14.432 0.331,13.626 0.331,12.634L0.331,3.357C0.331,2.364 0.918,1.559 1.642,1.559L4.263,1.559C4.986,1.559 5.574,2.364 5.574,3.357Z"/>
+            <path d="M5.574,3.357L5.574,12.634C5.574,13.626 4.986,14.432 4.263,14.432L1.642,14.432C0.918,14.432 0.331,13.626 0.331,12.634L0.331,3.357C0.331,2.364 0.918,1.559 1.642,1.559L4.263,1.559C4.986,1.559 5.574,2.364 5.574,3.357Z" style="fill:white;"/>
         </g>
         <g transform="matrix(2.202381,0,0,2.146247,-3.544548,0.820828)">
-            <ellipse cx="3.398" cy="4.497" rx="1.101" ry="1.258" style="fill:rgb(70,148,255);"/>
+            <ellipse cx="3.398" cy="4.497" rx="1.101" ry="1.258"/>
         </g>
         <g transform="matrix(1.831307,0,0,1.736617,-2.325225,-2.595707)">
-            <ellipse cx="3.398" cy="4.497" rx="1.101" ry="1.258" style="fill:rgb(70,148,255);"/>
+            <ellipse cx="3.398" cy="4.497" rx="1.101" ry="1.258"/>
         </g>
         <g transform="matrix(1,0,0,1,0.541023,0.717106)">
-            <ellipse cx="3.398" cy="4.497" rx="1.101" ry="1.258"/>
+            <ellipse cx="3.398" cy="4.497" rx="1.101" ry="1.258" style="fill:white;"/>
         </g>
         <g transform="matrix(1.119048,0,0,1.104167,0.136511,5.507413)">
-            <ellipse cx="3.398" cy="4.497" rx="1.101" ry="1.258"/>
+            <ellipse cx="3.398" cy="4.497" rx="1.101" ry="1.258" style="fill:white;"/>
         </g>
     </g>
 </svg>
