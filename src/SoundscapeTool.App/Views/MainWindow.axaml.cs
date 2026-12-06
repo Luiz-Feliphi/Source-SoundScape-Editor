@@ -18,24 +18,36 @@ namespace SoundscapeTool.App.Views;
 
 public partial class MainWindow : Window, IDialogs
 {
-    /// <summary>KeyValues colouring: comments, quoted strings, conditionals and braces.</summary>
+    /// <summary>
+    /// KeyValues colouring. Rules use the colours of the visual editor (loop, random, nested); keys are grouped by what they
+    /// control. Keys are matched as whole quoted words, and they are only coloured as keys when a value follows on the line.
+    /// </summary>
     private const string KeyValuesSyntax = """
         <SyntaxDefinition name="KeyValues" xmlns="http://icsharpcode.net/sharpdevelop/syntaxdefinition/2008">
           <Color name="Comment" foreground="#6A9955" />
           <Color name="String" foreground="#CE9178" />
           <Color name="Conditional" foreground="#C586C0" />
           <Color name="Brace" foreground="#E6A23C" fontWeight="bold" />
-          <Color name="Rule" foreground="#4DB6C2" fontWeight="bold" />
+          <Color name="Loop" foreground="#4DB6C2" fontWeight="bold" />
+          <Color name="Random" foreground="#E6A23C" fontWeight="bold" />
+          <Color name="Nested" foreground="#9D84E3" fontWeight="bold" />
+          <Color name="RndWave" foreground="#F2CD7A" fontWeight="bold" />
+          <Color name="Sound" foreground="#7FB6E8" />
+          <Color name="Timing" foreground="#8FCB7D" />
+          <Color name="File" foreground="#DCDCAA" />
+          <Color name="Effect" foreground="#E18AB4" />
           <RuleSet ignoreCase="true">
             <Span color="Comment" begin="//" />
             <Span color="Conditional" begin="\[" end="\]" />
-            <Keywords color="Rule">
-              <Word>"playlooping"</Word>
-              <Word>"playrandom"</Word>
-              <Word>"playsoundscape"</Word>
-              <Word>"rndwave"</Word>
-            </Keywords>
-            <Span color="String" begin="&quot;" end="&quot;" />
+            <Rule color="Loop">"playlooping"(?=\s*($|\{|//))</Rule>
+            <Rule color="Random">"playrandom"(?=\s*($|\{|//))</Rule>
+            <Rule color="Nested">"playsoundscape"(?=\s*($|\{|//))</Rule>
+            <Rule color="RndWave">"rndwave"(?=\s*($|\{|//))</Rule>
+            <Rule color="Sound">"(volume|pitch|soundlevel|attenuation)"(?=\s+\S)</Rule>
+            <Rule color="Timing">"(time|position|positionoverride|ambientpositionoverride|suppress_on_restore)"(?=\s+\S)</Rule>
+            <Rule color="File">"(wave|name)"(?=\s+\S)</Rule>
+            <Rule color="Effect">"(dsp|dsp_player|dsp_volume|soundmixer)"(?=\s+\S)</Rule>
+            <Rule color="String">&quot;[^&quot;]*&quot;?</Rule>
             <Rule color="Brace">[{}]</Rule>
           </RuleSet>
         </SyntaxDefinition>
