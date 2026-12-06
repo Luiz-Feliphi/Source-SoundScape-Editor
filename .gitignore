@@ -1,0 +1,62 @@
+# Build output (.NET)
+bin/
+obj/
+artifacts/
+publish/
+*.nupkg
+*.snupkg
+*.pdb
+
+# Tests and coverage
+TestResults/
+coverage/
+*.trx
+*.coverage
+*.coveragexml
+coverage*.json
+coverage*.xml
+
+# IDEs and editors
+.vs/
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+!.vscode/tasks.json
+!.vscode/launch.json
+.idea/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+*.DotSettings.user
+*.swp
+*~
+
+# Logs, dumps and temporary files
+*.log
+*.binlog
+*.dmp
+*.tmp
+
+# Distributable packages
+/artifacts/*.zip
+/artifacts/*.7z
+/artifacts/*.rar
+/artifacts/*.msi
+/artifacts/Setup*.exe
+
+# Operating system files
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+.DS_Store
+
+# Secrets and signing keys
+.env
+.env.*
+!.env.example
+*.pfx
+*.snk
+
+# Local AI assistant settings
+.claude/settings.local.json

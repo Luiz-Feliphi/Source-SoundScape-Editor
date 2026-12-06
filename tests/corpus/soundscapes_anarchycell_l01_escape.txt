@@ -1,0 +1,158 @@
+"Lost_Alpha.Vent_Loop"
+{
+	"soundlevel"		"SNDLVL_60dB"
+	"pitch"			"PITCH_NORM"
+	"volume"			"0.6"
+	"wave"			"wick/lost_alpha/ambients/vent/small_fan.wav"
+}
+
+"Lost_Alpha.River1_Loop"
+{
+	"soundlevel"		"SNDLVL_65dB"
+	"pitch"			"PITCH_NORM"
+	"volume"			"0.5"
+	"wave"			"wick/lost_alpha/ambients/bolota/river1.wav"
+}
+
+"Lost_Alpha.River2_Loop"
+{
+	"soundlevel"		"SNDLVL_65dB"
+	"pitch"			"PITCH_NORM"
+	"volume"			"0.5"
+	"wave"			"wick/lost_alpha/ambients/bolota/river2.wav"
+}
+
+"Lost_Alpha.River3_Loop"
+{
+	"soundlevel"		"SNDLVL_65dB"
+	"pitch"			"PITCH_NORM"
+	"volume"			"0.5"
+	"wave"			"wick/lost_alpha/ambients/bolota/river3.wav"
+}
+
+"Lost_Alpha.Frogs1_Loop"
+{
+	"soundlevel"		"SNDLVL_65dB"
+	"pitch"			"PITCH_NORM"
+	"volume"			"0.9"
+	"wave"			"wick/lost_alpha/ambients/bolota/frogs_1.wav"
+}
+
+"Lost_Alpha.Frogs2_Loop"
+{
+	"soundlevel"		"SNDLVL_65dB"
+	"pitch"			"PITCH_NORM"
+	"volume"			"0.9"
+	"wave"			"wick/lost_alpha/ambients/bolota/frogs_2.wav"
+}
+
+"Lost_Alpha.Frogs3_Loop"
+{
+	"soundlevel"		"SNDLVL_65dB"
+	"pitch"			"PITCH_NORM"
+	"volume"			"0.9"
+	"wave"			"wick/lost_alpha/ambients/bolota/frogs_3.wav"
+}
+
+"Lost_Alpha.House_Wind_Loop"
+{
+	"soundlevel"		"SNDLVL_75dB"
+	"pitch"			"PITCH_NORM"
+	"volume"			"1"
+	"wave"			"wick/lost_alpha/ambients/wind/house_wind1.wav"
+}
+
+"Lost_Alpha.Howling_Wind1_Loop"
+{
+	"soundlevel"		"SNDLVL_75dB"
+	"pitch"			"PITCH_NORM"
+	"volume"			"0.8"
+	"wave"			"wick/lost_alpha/ambients/wind/whistling_wind1.wav"
+}
+
+
+"cordon_exterior"
+{
+	"dsp" "0"
+
+	"playlooping"
+	{
+		"volume"	"0.5"
+		"pitch"		"100"
+
+		"wave"	"wick\wrbstrp\jup_bkg_evening.wav"
+	}
+}
+
+
+"cordon_underground"
+{
+	"dsp" "1"
+
+	"playlooping"
+	{
+		"volume"	"0.5"
+		"pitch"		"100"
+
+		"wave"	"wick\wrbstrp\underground_bkg_1.wav"
+	}
+
+        "playrandom"
+	{
+		"time"		"15,20"
+		"volume"	"0.5,0.8"
+		"pitch"		"90,105"
+
+		"position"	"random"
+
+		"rndwave"
+		{
+                        "wave"	"wick\wrbstrp\indoor\breath_1.ogg"
+			"wave"	"wick\wrbstrp\indoor\breath_2.ogg"
+			"wave"	"wick\wrbstrp\indoor\breath_3.ogg"
+                        "wave"	"wick\wrbstrp\indoor\breath_4.ogg"
+                        "wave"	"wick\wrbstrp\indoor\hit_1.ogg"
+			"wave"	"wick\wrbstrp\indoor\hit_2.ogg"	
+			"wave"	"wick\wrbstrp\indoor\hit_3.ogg"		
+			"wave"	"wick\wrbstrp\indoor\rats_01.ogg"	
+			"wave"	"wick\wrbstrp\indoor\rats_02.ogg"	
+			"wave"	"wick\wrbstrp\indoor\rats_03.ogg"	
+			"wave"	"wick\wrbstrp\indoor\rats_05.ogg"	
+			"wave"	"wick\wrbstrp\indoor\rats_06.ogg"	
+			"wave"	"wick\wrbstrp\indoor\rats_07.ogg"	
+			"wave"	"wick\wrbstrp\indoor\rnd_drop_1.ogg"
+			"wave"	"wick\wrbstrp\indoor\rnd_drop_2.ogg"
+			"wave"	"wick\wrbstrp\indoor\rnd_drop_3.ogg"
+			"wave"	"wick\wrbstrp\indoor\rnd_drop_4.ogg"
+			"wave"	"wick\wrbstrp\indoor\rnd_drop_5.ogg"
+			"wave"	"wick\wrbstrp\indoor\rnd_drop_6.ogg"
+			"wave"	"wick\wrbstrp\indoor\rnd_giant.ogg"
+			"wave"	"wick\wrbstrp\indoor\rnd_giant_1.ogg"
+			"wave"	"wick\wrbstrp\indoor\rnd_metal1.ogg"
+			"wave"	"wick\wrbstrp\indoor\rnd_metal2.ogg"
+			"wave"	"wick\wrbstrp\indoor\rnd_metal3.ogg"
+			"wave"	"wick\wrbstrp\indoor\rnd_polter.ogg"
+			"wave"	"wick\wrbstrp\indoor\rnd_polter_1.ogg"
+			"wave"	"wick\wrbstrp\indoor\rnd_polter_2.ogg"	
+			"wave"	"wick\wrbstrp\indoor\rnd_rat_panic_1.ogg"
+			"wave"	"wick\wrbstrp\indoor\rnd_rat_panic_2.ogg"
+			"wave"	"wick\wrbstrp\indoor\rnd_rat_panic_3.ogg"
+			"wave"	"wick\wrbstrp\indoor\strange_noise_1.ogg"
+			"wave"	"wick\wrbstrp\indoor\strange_noise_2.ogg"
+			"wave"	"wick\wrbstrp\indoor\strange_noise_3.ogg"	
+		}
+	}
+}
+
+"cordon_sidorovich"
+{
+	"dsp" "1"
+
+	"playlooping"
+	{
+		"volume"	"0.25"
+		"pitch"		"100"
+
+		"wave"	"wick\wrbstrp\sidorovich_zvuk.wav"
+	}
+}

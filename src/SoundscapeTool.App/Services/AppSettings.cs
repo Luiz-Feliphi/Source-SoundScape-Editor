@@ -1,0 +1,111 @@
+using System.Text.Json;
+
+namespace SoundscapeTool.App.Services;
+
+/// <summary>
+/// Where the application keeps its files. <c>SOUNDSCAPETOOL_HOME</c> (or a <c>portable.txt</c> next to the executable)
+/// puts settings and cache in one folder instead of the user profile.
+/// </summary>
+public static class AppPaths
+{
+    private static readonly string? Home = ResolveHome();
+
+    public static string ConfigDirectory { get; } = Home ??
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "SoundscapeTool");
+
+    public static string CacheDirectory { get; } = Home is not null ? Path.Combine(Home, "cache") :
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SoundscapeTool", "cache");
+
+    /// <summary>Where users and the community drop snippet files (see docs/snippets.md).</summary>
+    public static string SnippetsDirectory => Path.Combine(ConfigDirectory, "snippets");
+
+    public static bool IsPortable => Home is not null;
+
+    private static string? ResolveHome()
+    {
+        string? env = Environment.GetEnvironmentVariable("SOUNDSCAPETOOL_HOME");
+        if (!string.IsNullOrWhiteSpace(env))
+        {
+            return Path.GetFullPath(env);
+        }
+
+        string baseDir = AppContext.BaseDirectory;
+        return File.Exists(Path.Combine(baseDir, "portable.txt")) ? Path.Combine(baseDir, "data") : null;
+    }
+
+    public static string SettingsFile => Path.Combine(ConfigDirectory, "settings.json");
+
+    public static string InstallationsFile => Path.Combine(ConfigDirectory, "installations.json");
+}
+
+/// <summary>User preferences persisted as JSON (<c>%AppData%/SoundscapeTool/settings.json</c>).</summary>
+public sealed class AppSettings
+{
+    private static readonly JsonSerializerOptions Json = new() { WriteIndented = true };
+
+    public string? ActiveInstallationId { get; set; }
+
+    public List<string> RecentFiles { get; set; } = new();
+
+    public List<string> OpenFiles { get; set; } = new();
+
+    public double MasterVolume { get; set; } = 0.8;
+
+    public bool LiveUpdate { get; set; } = true;
+
+    public bool FollowSelection { get; set; } = true;
+
+    public string ListenerPreset { get; set; } = "console";
+
+    public double ListenerDistance { get; set; } = 36;
+
+    public int ListenerPosition { get; set; }
+
+    public double LeftPanelWidth { get; set; } = 270;
+
+    public double RightPanelWidth { get; set; } = 340;
+
+    public double BottomPanelHeight { get; set; } = 260;
+
+    public static AppSettings Load()
+    {
+        try
+        {
+            if (File.Exists(AppPaths.SettingsFile))
+            {
+                return JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(AppPaths.SettingsFile)) ?? new AppSettings();
+            }
+        }
+        catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException)
+        {
+            // A damaged settings file must never stop the application; defaults are used instead.
+        }
+
+        return new AppSettings();
+    }
+
+    public void Save()
+    {
+        try
+        {
+            Directory.CreateDirectory(AppPaths.ConfigDirectory);
+            string temp = AppPaths.SettingsFile + ".tmp";
+            File.WriteAllText(temp, JsonSerializer.Serialize(this, Json));
+            File.Move(temp, AppPaths.SettingsFile, overwrite: true);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Settings are a convenience; failing to save them is not fatal.
+        }
+    }
+
+    public void AddRecent(string path)
+    {
+        RecentFiles.RemoveAll(p => string.Equals(p, path, StringComparison.OrdinalIgnoreCase));
+        RecentFiles.Insert(0, path);
+        if (RecentFiles.Count > 12)
+        {
+            RecentFiles.RemoveRange(12, RecentFiles.Count - 12);
+        }
+    }
+}

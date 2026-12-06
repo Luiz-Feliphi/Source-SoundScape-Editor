@@ -1,0 +1,79 @@
+{
+  "snippets": [
+    { "id": "file/soundscape", "label": "soundscape", "scope": "file", "description": "Snippet: a new soundscape",
+      "body": ["\"$0\"", "{", "\t\"dsp\"\t\"1\"", "}"] },
+
+    { "id": "soundscape/playlooping", "label": "playlooping", "scope": "soundscape", "description": "Snippet: a sound that loops",
+      "body": ["\"playlooping\"", "{", "\t\"volume\"\t\"0.5\"", "\t\"pitch\"\t\"100\"", "\t\"wave\"\t\"$0\"", "}"] },
+    { "id": "soundscape/playrandom", "label": "playrandom", "scope": "soundscape", "description": "Snippet: random sounds at intervals",
+      "body": ["\"playrandom\"", "{", "\t\"time\"\t\"10,30\"", "\t\"volume\"\t\"0.4,0.8\"", "\t\"pitch\"\t\"100\"", "\t\"rndwave\"", "\t{", "\t\t\"wave\"\t\"$0\"", "\t}", "}"] },
+    { "id": "soundscape/playsoundscape", "label": "playsoundscape", "scope": "soundscape", "description": "Snippet: include another soundscape",
+      "body": ["\"playsoundscape\"", "{", "\t\"name\"\t\"$0\"", "\t\"volume\"\t\"1\"", "}"] },
+    { "id": "soundscape/dsp", "label": "dsp", "scope": "soundscape", "description": "Room effect preset", "body": "\"dsp\"\t\"1$0\"" },
+    { "id": "soundscape/dsp_player", "label": "dsp_player", "scope": "soundscape", "description": "DSP preset for player sounds", "body": "\"dsp_player\"\t\"1$0\"" },
+    { "id": "soundscape/dsp_volume", "label": "dsp_volume", "scope": "soundscape", "description": "dsp_volume while active", "body": "\"dsp_volume\"\t\"1$0\"" },
+    { "id": "soundscape/soundmixer", "label": "soundmixer", "scope": "soundscape", "description": "Sound mixer group set", "body": "\"soundmixer\"\t\"$0\"" },
+
+    { "id": "playlooping/wave", "label": "wave", "scope": "playlooping", "description": "Sound file", "body": "\"wave\"\t\"$0\"" },
+    { "id": "playlooping/volume", "label": "volume", "scope": "playlooping", "description": "0 to 1", "body": "\"volume\"\t\"0.5$0\"" },
+    { "id": "playlooping/pitch", "label": "pitch", "scope": "playlooping", "description": "100 is the original", "body": "\"pitch\"\t\"100$0\"" },
+    { "id": "playlooping/soundlevel", "label": "soundlevel", "scope": "playlooping", "description": "How far it carries", "body": "\"soundlevel\"\t\"SNDLVL_NORM$0\"" },
+    { "id": "playlooping/position", "label": "position", "scope": "playlooping", "description": "env_soundscape position 0–7", "body": "\"position\"\t\"0$0\"" },
+    { "id": "playlooping/attenuation", "label": "attenuation", "scope": "playlooping", "description": "Older alternative to soundlevel", "body": "\"attenuation\"\t\"0.8$0\"" },
+    { "id": "playlooping/suppress_on_restore", "label": "suppress_on_restore", "scope": "playlooping", "description": "Skip after loading a save", "body": "\"suppress_on_restore\"\t\"1$0\"" },
+
+    { "id": "playrandom/time", "label": "time", "scope": "playrandom", "description": "Seconds between shots", "body": "\"time\"\t\"10,30$0\"" },
+    { "id": "playrandom/volume", "label": "volume", "scope": "playrandom", "description": "0 to 1", "body": "\"volume\"\t\"0.4,0.8$0\"" },
+    { "id": "playrandom/pitch", "label": "pitch", "scope": "playrandom", "description": "100 is the original", "body": "\"pitch\"\t\"100$0\"" },
+    { "id": "playrandom/rndwave", "label": "rndwave", "scope": "playrandom", "description": "Snippet: the list of waves to pick from",
+      "body": ["\"rndwave\"", "{", "\t\"wave\"\t\"$0\"", "}"] },
+    { "id": "playrandom/soundlevel", "label": "soundlevel", "scope": "playrandom", "description": "How far it carries", "body": "\"soundlevel\"\t\"SNDLVL_NORM$0\"" },
+    { "id": "playrandom/position", "label": "position", "scope": "playrandom", "description": "random or 0–7", "body": "\"position\"\t\"random$0\"" },
+    { "id": "playrandom/attenuation", "label": "attenuation", "scope": "playrandom", "description": "Older alternative to soundlevel", "body": "\"attenuation\"\t\"0.8$0\"" },
+    { "id": "playrandom/suppress_on_restore", "label": "suppress_on_restore", "scope": "playrandom", "description": "Skip after loading a save", "body": "\"suppress_on_restore\"\t\"1$0\"" },
+
+    { "id": "rndwave/wave", "label": "wave", "scope": "rndwave", "description": "One of the possible sounds", "body": "\"wave\"\t\"$0\"" },
+
+    { "id": "playsoundscape/name", "label": "name", "scope": "playsoundscape", "description": "Soundscape to include", "body": "\"name\"\t\"$0\"" },
+    { "id": "playsoundscape/volume", "label": "volume", "scope": "playsoundscape", "description": "Multiplies the volumes inside", "body": "\"volume\"\t\"1$0\"" },
+    { "id": "playsoundscape/position", "label": "position", "scope": "playsoundscape", "description": "Offset added to positions", "body": "\"position\"\t\"0$0\"" },
+    { "id": "playsoundscape/positionoverride", "label": "positionoverride", "scope": "playsoundscape", "description": "Force one position", "body": "\"positionoverride\"\t\"0$0\"" },
+    { "id": "playsoundscape/ambientpositionoverride", "label": "ambientpositionoverride", "scope": "playsoundscape", "description": "Position for ambient sounds", "body": "\"ambientpositionoverride\"\t\"0$0\"" }
+  ],
+
+  "values": [
+    { "key": "volume", "scope": ["playlooping", "playrandom", "playsoundscape"], "items": [
+      { "label": "1", "description": "Full volume" }, { "label": "0.5", "description": "Half volume" }, { "label": "0.4,0.8", "description": "Random between two values" } ] },
+    { "key": "pitch", "items": [ { "label": "100", "description": "Original pitch" }, { "label": "95,105", "description": "Slight random variation" } ] },
+    { "key": "time", "items": [ { "label": "10,30", "description": "Seconds between shots" }, { "label": "5,10", "description": "Seconds between shots" } ] },
+    { "key": "attenuation", "items": [ { "label": "0.8", "description": "ATTN_NORM" }, { "label": "1", "description": "Falls off faster" }, { "label": "0", "description": "No attenuation" } ] },
+    { "key": "suppress_on_restore", "items": [ { "label": "1", "description": "Do not replay after loading a save" }, { "label": "0", "description": "Default" } ] },
+    { "key": "position", "scope": "playrandom", "items": [ { "label": "random", "description": "A new random direction for every shot" } ] },
+    { "key": "position", "items": [
+      { "label": "0" }, { "label": "1" }, { "label": "2" }, { "label": "3" }, { "label": "4" }, { "label": "5" }, { "label": "6" }, { "label": "7" } ] },
+    { "key": "positionoverride", "items": [ { "label": "0" }, { "label": "1" }, { "label": "2" }, { "label": "3" }, { "label": "4" }, { "label": "5" }, { "label": "6" }, { "label": "7" } ] },
+    { "key": "ambientpositionoverride", "items": [ { "label": "0" }, { "label": "1" }, { "label": "2" }, { "label": "3" }, { "label": "4" }, { "label": "5" }, { "label": "6" }, { "label": "7" } ] },
+    { "key": "soundlevel", "items": [
+      { "label": "SNDLVL_NONE", "description": "0 dB" }, { "label": "SNDLVL_20dB", "description": "20 dB" }, { "label": "SNDLVL_30dB", "description": "30 dB" },
+      { "label": "SNDLVL_40dB", "description": "40 dB" }, { "label": "SNDLVL_50dB", "description": "50 dB" }, { "label": "SNDLVL_IDLE", "description": "60 dB" },
+      { "label": "SNDLVL_65dB", "description": "65 dB" }, { "label": "SNDLVL_70dB", "description": "70 dB" }, { "label": "SNDLVL_NORM", "description": "75 dB" },
+      { "label": "SNDLVL_80dB", "description": "80 dB" }, { "label": "SNDLVL_85dB", "description": "85 dB" }, { "label": "SNDLVL_90dB", "description": "90 dB" },
+      { "label": "SNDLVL_100dB", "description": "100 dB" }, { "label": "SNDLVL_110dB", "description": "110 dB" }, { "label": "SNDLVL_120dB", "description": "120 dB" },
+      { "label": "SNDLVL_130dB", "description": "130 dB" }, { "label": "SNDLVL_GUNFIRE", "description": "140 dB" }, { "label": "SNDLVL_140dB", "description": "140 dB" },
+      { "label": "SNDLVL_150dB", "description": "150 dB" }, { "label": "SNDLVL_180dB", "description": "180 dB" } ] },
+    { "key": "dsp", "scope": "soundscape", "items": [
+      { "label": "0 · Off", "insert": "0", "description": "DSP room preset" }, { "label": "1 · Generic", "insert": "1", "description": "DSP room preset" },
+      { "label": "2 · Metal small", "insert": "2", "description": "DSP room preset" }, { "label": "3 · Metal medium", "insert": "3", "description": "DSP room preset" },
+      { "label": "4 · Metal large", "insert": "4", "description": "DSP room preset" }, { "label": "5 · Tunnel small", "insert": "5", "description": "DSP room preset" },
+      { "label": "6 · Tunnel medium", "insert": "6", "description": "DSP room preset" }, { "label": "7 · Tunnel large", "insert": "7", "description": "DSP room preset" },
+      { "label": "8 · Chamber small", "insert": "8", "description": "DSP room preset" }, { "label": "9 · Chamber medium", "insert": "9", "description": "DSP room preset" },
+      { "label": "10 · Chamber large", "insert": "10", "description": "DSP room preset" }, { "label": "11 · Bright small", "insert": "11", "description": "DSP room preset" },
+      { "label": "12 · Bright medium", "insert": "12", "description": "DSP room preset" }, { "label": "13 · Bright large", "insert": "13", "description": "DSP room preset" },
+      { "label": "14 · Water 1", "insert": "14", "description": "DSP room preset" }, { "label": "15 · Water 2", "insert": "15", "description": "DSP room preset" },
+      { "label": "16 · Water 3", "insert": "16", "description": "DSP room preset" }, { "label": "17 · Concrete small", "insert": "17", "description": "DSP room preset" },
+      { "label": "18 · Concrete medium", "insert": "18", "description": "DSP room preset" }, { "label": "19 · Concrete large", "insert": "19", "description": "DSP room preset" },
+      { "label": "20 · Big 1", "insert": "20", "description": "DSP room preset" }, { "label": "21 · Big 2", "insert": "21", "description": "DSP room preset" },
+      { "label": "22 · Big 3", "insert": "22", "description": "DSP room preset" }, { "label": "23 · Cavern small", "insert": "23", "description": "DSP room preset" },
+      { "label": "24 · Cavern medium", "insert": "24", "description": "DSP room preset" }, { "label": "25 · Cavern large", "insert": "25", "description": "DSP room preset" } ] }
+  ]
+}
