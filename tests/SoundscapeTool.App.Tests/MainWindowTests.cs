@@ -274,6 +274,73 @@ public sealed class MainWindowTests
     }
 
     [AvaloniaFact]
+    public void Number_fields_follow_their_sliders_and_can_become_a_random_range()
+    {
+        string path = TempCopy(Sample);
+        var (window, vm, _) = Open(path);
+        vm.SelectedRule = vm.Rules[0];
+        var volume = vm.Editor!.Fields.Single(f => f.Key == "volume");
+
+        // The text drives the sliders...
+        Assert.True(volume.ShowSliders);
+        Assert.Equal(0.5, volume.Min);
+        Assert.False(volume.IsRangeMode);
+
+        // ...and the sliders write the file.
+        volume.Min = 0.25;
+        Assert.Equal("0.25", volume.Text);
+        Assert.Contains("\"volume\" \"0.25\"", Editor(window).Text);
+
+        volume.IsRangeMode = true;
+        Assert.Equal("0.25,0.25", volume.Text);
+        volume.Max = 0.9;
+        Assert.Equal("0.25,0.9", volume.Text);
+        volume.Min = 0.95; // the range never inverts
+        Assert.Equal("0.95,0.95", volume.Text);
+
+        // Typing a range moves the sliders; text the sliders cannot read leaves them hidden.
+        volume.Text = "0.4,0.8";
+        Assert.True(volume.IsRangeMode);
+        Assert.Equal((0.4, 0.8), (volume.Min, volume.Max));
+        volume.Text = "SOMETHING";
+        Assert.False(volume.ShowSliders);
+
+        volume.ApplyQuickCommand.Execute("0.75");
+        Assert.True(volume.ShowSliders);
+        Assert.False(volume.IsRangeMode);
+        Assert.Equal(0.75, volume.Min);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void Properties_are_grouped_and_an_empty_soundscape_offers_the_first_rule()
+    {
+        string path = TempCopy(Sample);
+        var (window, vm, _) = Open(path);
+        vm.SelectedRule = vm.Rules[0];
+        var titles = vm.Editor!.Groups.Select(g => g.Title).ToList();
+        Assert.Contains("Source", titles);
+        Assert.Contains("Sound", titles);
+        Assert.Contains("Spatial", titles);
+        Assert.Equal(vm.Editor.Fields.Count, vm.Editor.Groups.Sum(g => g.Fields.Count));
+        Assert.Equal("Sound", vm.Editor.Fields.Single(f => f.Key == "pitch").Group);
+
+        Assert.False(vm.HasNoRules);
+        while (vm.Rules.Count > 0)
+        {
+            vm.SelectedRule = vm.Rules[0];
+            vm.RemoveRuleCommand.Execute(null);
+        }
+
+        Assert.True(vm.HasNoRules);
+        vm.AddRandomCommand.Execute(null);
+        Assert.False(vm.HasNoRules);
+        Assert.Equal("Timing", vm.Editor!.Fields.Single(f => f.Key == "time").Group);
+        Assert.Equal(RuleKind.Random, vm.SelectedRule!.Rule.Kind);
+        window.Close();
+    }
+
+    [AvaloniaFact]
     public async Task Save_writes_the_text_and_clears_the_dirty_flag()
     {
         string path = TempCopy(Sample);

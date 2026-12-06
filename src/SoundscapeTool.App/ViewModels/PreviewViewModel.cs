@@ -400,6 +400,13 @@ public sealed partial class PreviewViewModel : ObservableObject, IDisposable
             return;
         }
 
+        // A new distance or direction is applied to the running sounds at once: waiting random sounds keep their timers.
+        if (Engine() is { } running && running.UpdateListener(BuildListener()))
+        {
+            _listenerTimer?.Stop();
+            return;
+        }
+
         _listenerTimer?.Stop();
         _listenerTimer = new DispatcherTimer(TimeSpan.FromMilliseconds(250), DispatcherPriority.Background, (sender, args) =>
         {

@@ -91,6 +91,28 @@ public sealed class ListenerSetup
     public static ListenerSetup Custom(string name, IEnumerable<PositionSlot> slots, bool spatialize = true) =>
         new(name, slots.Take(MaxPositions).Concat(Enumerable.Repeat(default(PositionSlot), MaxPositions)).Take(MaxPositions).ToArray(), spatialize);
 
+    /// <summary>
+    /// True when <paramref name="other"/> differs only in where its positions are (distance, direction), not in which
+    /// positions exist or whether sounds are spatialised. A running preview can then adopt it without starting over.
+    /// </summary>
+    public bool SameLayoutAs(ListenerSetup other)
+    {
+        if (Spatialize != other.Spatialize)
+        {
+            return false;
+        }
+
+        for (int i = 0; i < MaxPositions; i++)
+        {
+            if (IsAvailable(i) != other.IsAvailable(i))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
     /// <summary>The engine plays a positioned sound only if its index is ≤ 31 and its bit is set.</summary>
     public bool IsAvailable(int index) => index >= 0 && index < Slots.Count && Slots[index].Available;
 }

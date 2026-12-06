@@ -30,6 +30,29 @@
       <Setter Property="Padding" Value="0" />
       <Setter Property="Margin" Value="0,0,0,4" />
     </Style>
+    <Style Selector="Button.card">
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+      <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+      <Setter Property="Padding" Value="10,8" />
+      <Setter Property="Background" Value="{StaticResource PanelRaisedBrush}" />
+      <Setter Property="BorderBrush" Value="{StaticResource BorderBrushSoft}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="6" />
+    </Style>
+    <Style Selector="Button.card:pointerover /template/ ContentPresenter">
+      <Setter Property="BorderBrush" Value="{StaticResource AccentBrush}" />
+    </Style>
+    <Style Selector="Button.quick">
+      <Setter Property="Padding" Value="7,1" />
+      <Setter Property="MinHeight" Value="22" />
+      <Setter Property="FontSize" Value="11" />
+      <Setter Property="Margin" Value="0,0,4,4" />
+      <Setter Property="CornerRadius" Value="10" />
+      <Setter Property="Background" Value="{StaticResource PanelRaisedBrush}" />
+    </Style>
+    <Style Selector="StackPanel.unset TextBlock.label">
+      <Setter Property="Opacity" Value="0.65" />
+    </Style>
     <Style Selector="ToggleButton.chip">
       <Setter Property="Padding" Value="6,1" />
       <Setter Property="MinWidth" Value="24" />
@@ -302,15 +325,52 @@
               <!-- Visual rule list -->
               <DockPanel Grid.Column="0" IsVisible="{Binding IsVisualVisible}">
                 <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,6">
-                  <Button Classes="tool" Command="{Binding AddLoopingCommand}" ToolTip.Tip="Add a playlooping rule">
-                    <StackPanel Orientation="Horizontal" Spacing="5"><PathIcon Data="{StaticResource IconLoop}" Foreground="{StaticResource LoopBrush}" /><TextBlock Text="Loop" /></StackPanel>
+                  <Button x:Name="AddRuleButton" Classes="accent" Margin="0,0,6,0" ToolTip.Tip="Add a rule after the selected one">
+                    <StackPanel Orientation="Horizontal" Spacing="6"><PathIcon Data="{StaticResource IconAdd}" Width="12" Height="12" /><TextBlock Text="Add rule" FontWeight="SemiBold" /></StackPanel>
+                    <Button.Flyout>
+                      <Flyout Placement="BottomEdgeAlignedLeft">
+                        <StackPanel Width="330" Spacing="6">
+                          <TextBlock Text="WHAT SHOULD IT DO?" Classes="header" />
+                          <Button Classes="card" Command="{Binding AddLoopingCommand}" Click="OnAddRuleCard">
+                <Grid ColumnDefinitions="Auto,*">
+                  <Border Width="34" Height="34" CornerRadius="6" Background="{StaticResource LoopBrush}" Margin="0,0,10,0" VerticalAlignment="Center">
+                    <PathIcon Data="{StaticResource IconLoop}" Foreground="#16181B" Width="16" Height="16" />
+                  </Border>
+                  <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1">
+                    <TextBlock Text="Loop · playlooping" FontWeight="SemiBold" />
+                    <TextBlock Text="A sound that plays continuously: ambience, wind, machinery hum." Classes="muted" FontSize="11.5" TextWrapping="Wrap" />
+                  </StackPanel>
+                </Grid>
+              </Button>
+                          <Button Classes="card" Command="{Binding AddRandomCommand}" Click="OnAddRuleCard">
+                <Grid ColumnDefinitions="Auto,*">
+                  <Border Width="34" Height="34" CornerRadius="6" Background="{StaticResource RandomBrush}" Margin="0,0,10,0" VerticalAlignment="Center">
+                    <PathIcon Data="{StaticResource IconRandom}" Foreground="#16181B" Width="16" Height="16" />
+                  </Border>
+                  <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1">
+                    <TextBlock Text="Random · playrandom" FontWeight="SemiBold" />
+                    <TextBlock Text="Sounds picked from a list at random intervals: birds, creaks, drips." Classes="muted" FontSize="11.5" TextWrapping="Wrap" />
+                  </StackPanel>
+                </Grid>
+              </Button>
+                          <Button Classes="card" Command="{Binding AddNestedCommand}" Click="OnAddRuleCard">
+                <Grid ColumnDefinitions="Auto,*">
+                  <Border Width="34" Height="34" CornerRadius="6" Background="{StaticResource NestedBrush}" Margin="0,0,10,0" VerticalAlignment="Center">
+                    <PathIcon Data="{StaticResource IconNested}" Foreground="#16181B" Width="16" Height="16" />
+                  </Border>
+                  <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1">
+                    <TextBlock Text="Nested · playsoundscape" FontWeight="SemiBold" />
+                    <TextBlock Text="Reuse another soundscape inside this one, with its own volume and position." Classes="muted" FontSize="11.5" TextWrapping="Wrap" />
+                  </StackPanel>
+                </Grid>
+              </Button>
+                        </StackPanel>
+                      </Flyout>
+                    </Button.Flyout>
                   </Button>
-                  <Button Classes="tool" Command="{Binding AddRandomCommand}" ToolTip.Tip="Add a playrandom rule">
-                    <StackPanel Orientation="Horizontal" Spacing="5"><PathIcon Data="{StaticResource IconRandom}" Foreground="{StaticResource RandomBrush}" /><TextBlock Text="Random" /></StackPanel>
-                  </Button>
-                  <Button Classes="tool" Command="{Binding AddNestedCommand}" ToolTip.Tip="Add a playsoundscape rule">
-                    <StackPanel Orientation="Horizontal" Spacing="5"><PathIcon Data="{StaticResource IconNested}" Foreground="{StaticResource NestedBrush}" /><TextBlock Text="Nested" /></StackPanel>
-                  </Button>
+                  <Button Classes="tool" Command="{Binding AddLoopingCommand}" ToolTip.Tip="Add a playlooping rule"><PathIcon Data="{StaticResource IconLoop}" Foreground="{StaticResource LoopBrush}" /></Button>
+                  <Button Classes="tool" Command="{Binding AddRandomCommand}" ToolTip.Tip="Add a playrandom rule"><PathIcon Data="{StaticResource IconRandom}" Foreground="{StaticResource RandomBrush}" /></Button>
+                  <Button Classes="tool" Command="{Binding AddNestedCommand}" ToolTip.Tip="Add a playsoundscape rule"><PathIcon Data="{StaticResource IconNested}" Foreground="{StaticResource NestedBrush}" /></Button>
                   <Border Width="1" Background="{StaticResource BorderBrushSoft}" Margin="6,4" />
                   <Button Classes="tool" ToolTip.Tip="Duplicate rule" Command="{Binding DuplicateRuleCommand}"><PathIcon Data="{StaticResource IconCopy}" /></Button>
                   <Button Classes="tool" ToolTip.Tip="Delete rule" Command="{Binding RemoveRuleCommand}"><PathIcon Data="{StaticResource IconRemove}" /></Button>
@@ -321,6 +381,46 @@
                 </WrapPanel>
                 <TextBlock DockPanel.Dock="Top" Classes="muted" FontSize="11.5" Margin="2,0,0,6" TextWrapping="Wrap"
                            Text="M mutes and S solos a rule in the preview only; the slider is a preview-only gain. They never change the file." />
+                <Grid>
+                  <Border IsVisible="{Binding HasNoRules}" VerticalAlignment="Top" Margin="0,12,0,0" Padding="16" CornerRadius="8" BorderBrush="{StaticResource BorderBrushSoft}" BorderThickness="1">
+                    <StackPanel Spacing="8" MaxWidth="460">
+                    <TextBlock Text="This soundscape has no rules yet" FontSize="15" FontWeight="SemiBold" />
+                    <TextBlock Text="A soundscape is a mix of rules. Pick one to start; you can add more and reorder them at any time." Classes="muted" TextWrapping="Wrap" />
+                    <Button Classes="card" Command="{Binding AddLoopingCommand}">
+                <Grid ColumnDefinitions="Auto,*">
+                  <Border Width="34" Height="34" CornerRadius="6" Background="{StaticResource LoopBrush}" Margin="0,0,10,0" VerticalAlignment="Center">
+                    <PathIcon Data="{StaticResource IconLoop}" Foreground="#16181B" Width="16" Height="16" />
+                  </Border>
+                  <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1">
+                    <TextBlock Text="Loop · playlooping" FontWeight="SemiBold" />
+                    <TextBlock Text="A sound that plays continuously: ambience, wind, machinery hum." Classes="muted" FontSize="11.5" TextWrapping="Wrap" />
+                  </StackPanel>
+                </Grid>
+              </Button>
+                    <Button Classes="card" Command="{Binding AddRandomCommand}">
+                <Grid ColumnDefinitions="Auto,*">
+                  <Border Width="34" Height="34" CornerRadius="6" Background="{StaticResource RandomBrush}" Margin="0,0,10,0" VerticalAlignment="Center">
+                    <PathIcon Data="{StaticResource IconRandom}" Foreground="#16181B" Width="16" Height="16" />
+                  </Border>
+                  <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1">
+                    <TextBlock Text="Random · playrandom" FontWeight="SemiBold" />
+                    <TextBlock Text="Sounds picked from a list at random intervals: birds, creaks, drips." Classes="muted" FontSize="11.5" TextWrapping="Wrap" />
+                  </StackPanel>
+                </Grid>
+              </Button>
+                    <Button Classes="card" Command="{Binding AddNestedCommand}">
+                <Grid ColumnDefinitions="Auto,*">
+                  <Border Width="34" Height="34" CornerRadius="6" Background="{StaticResource NestedBrush}" Margin="0,0,10,0" VerticalAlignment="Center">
+                    <PathIcon Data="{StaticResource IconNested}" Foreground="#16181B" Width="16" Height="16" />
+                  </Border>
+                  <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1">
+                    <TextBlock Text="Nested · playsoundscape" FontWeight="SemiBold" />
+                    <TextBlock Text="Reuse another soundscape inside this one, with its own volume and position." Classes="muted" FontSize="11.5" TextWrapping="Wrap" />
+                  </StackPanel>
+                </Grid>
+              </Button>
+                    </StackPanel>
+                  </Border>
                 <ListBox Classes="rules" ItemsSource="{Binding Rules}" SelectedItem="{Binding SelectedRule}" Background="Transparent">
                   <ListBox.ItemTemplate>
                     <DataTemplate x:DataType="vm:RuleViewModel">
@@ -349,6 +449,7 @@
                     </DataTemplate>
                   </ListBox.ItemTemplate>
                 </ListBox>
+                </Grid>
               </DockPanel>
 
               <GridSplitter Grid.Column="1" Width="6" ResizeDirection="Columns" IsVisible="{Binding IsViewSplit}" />
@@ -513,31 +614,67 @@
                 <Button Content="Open nested soundscape" Command="{Binding OpenNestedCommand}" IsVisible="{Binding IsNested}" Margin="0,6,0,0" />
               </StackPanel>
 
-              <ItemsControl ItemsSource="{Binding Fields}">
+              <ItemsControl ItemsSource="{Binding Groups}">
                 <ItemsControl.ItemTemplate>
-                  <DataTemplate x:DataType="vm:FieldViewModel">
-                    <StackPanel Spacing="3" Margin="0,0,0,10" ToolTip.Tip="{Binding Tooltip}">
-                      <Grid ColumnDefinitions="*,Auto">
-                        <TextBlock Text="{Binding Label}" Classes="label" VerticalAlignment="Center" />
-                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="2">
-                          <Button Classes="tool" ToolTip.Tip="Play this wave" IsVisible="{Binding IsWave}" Padding="3,1"
-                                  Command="{ReflectionBinding $parent[ItemsControl].DataContext.PlayWaveCommand}" CommandParameter="{Binding Text}">
-                            <PathIcon Data="{StaticResource IconPlay}" Width="10" Height="10" />
-                          </Button>
-                          <Button Classes="tool" Content="Locate" FontSize="11" Padding="4,1" IsVisible="{Binding IsWave}" ToolTip.Tip="Show in the Asset Browser"
-                                  Command="{ReflectionBinding $parent[ItemsControl].DataContext.LocateWaveCommand}" CommandParameter="{Binding Text}" />
-                          <Button Classes="tool" Content="Use asset" FontSize="11" Padding="4,1" IsVisible="{Binding IsWave}" ToolTip.Tip="Use the file selected in the Asset Browser"
-                                  Command="{ReflectionBinding $parent[ItemsControl].DataContext.UseSelectedAssetCommand}" />
-                          <Button Classes="tool" Padding="3,1" ToolTip.Tip="Remove this key from the file" IsVisible="{Binding IsSet}" Command="{Binding RemoveCommand}">
-                            <PathIcon Data="{StaticResource IconRemove}" Width="9" Height="9" />
-                          </Button>
-                        </StackPanel>
-                      </Grid>
-                      <AutoCompleteBox Text="{Binding Text}" ItemsSource="{Binding Suggestions}" IsVisible="{Binding HasSuggestions}" FilterMode="ContainsOrdinal" MinimumPrefixLength="0" Watermark="(not set)" />
-                      <TextBox Text="{Binding Text}" Watermark="(not set)" DragDrop.AllowDrop="True" IsVisible="{Binding ShowTextBox}" />
-                      <CheckBox IsChecked="{Binding Flag}" IsVisible="{Binding IsFlag}" Content="{Binding Label}" />
-                      <TextBlock Text="{Binding Reading}" Classes="reading" />
-                      <TextBlock Text="{Binding StatusText}" Foreground="{Binding StatusBrush}" FontSize="11.5" TextWrapping="Wrap" IsVisible="{Binding HasStatus}" />
+                  <DataTemplate x:DataType="vm:FieldGroup">
+                    <StackPanel Spacing="4" Margin="0,0,0,6">
+                      <TextBlock Text="{Binding Title}" Classes="header" Margin="0,4,0,2" />
+                      <Border Height="1" Background="{StaticResource BorderBrushSoft}" Margin="0,0,0,6" />
+                      <ItemsControl ItemsSource="{Binding Fields}">
+                        <ItemsControl.ItemTemplate>
+                          <DataTemplate x:DataType="vm:FieldViewModel">
+                            <StackPanel Spacing="4" Margin="0,0,0,12" ToolTip.Tip="{Binding Tooltip}" Classes.unset="{Binding !IsSet}">
+                              <Grid ColumnDefinitions="*,Auto">
+                                <TextBlock Text="{Binding Label}" Classes="label" VerticalAlignment="Center" />
+                                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="2">
+                                  <Button Classes="tool" ToolTip.Tip="Play this wave" IsVisible="{Binding IsWave}" Padding="3,1"
+                                          Command="{ReflectionBinding $parent[Window].DataContext.Editor.PlayWaveCommand}" CommandParameter="{Binding Text}">
+                                    <PathIcon Data="{StaticResource IconPlay}" Width="10" Height="10" />
+                                  </Button>
+                                  <Button Classes="tool" Content="Locate" FontSize="11" Padding="4,1" IsVisible="{Binding IsWave}" ToolTip.Tip="Show in the Asset Browser"
+                                          Command="{ReflectionBinding $parent[Window].DataContext.Editor.LocateWaveCommand}" CommandParameter="{Binding Text}" />
+                                  <Button Classes="tool" Content="Use asset" FontSize="11" Padding="4,1" IsVisible="{Binding IsWave}" ToolTip.Tip="Use the file selected in the Asset Browser"
+                                          Command="{ReflectionBinding $parent[Window].DataContext.Editor.UseSelectedAssetCommand}" />
+                                  <Button Classes="tool" Padding="3,1" ToolTip.Tip="Remove this key from the file" IsVisible="{Binding IsSet}" Command="{Binding RemoveCommand}">
+                                    <PathIcon Data="{StaticResource IconRemove}" Width="9" Height="9" />
+                                  </Button>
+                                </StackPanel>
+                              </Grid>
+
+                              <!-- numeric keys: slider(s), exact value, optional range -->
+                              <StackPanel Spacing="2" IsVisible="{Binding ShowSliders}">
+                                <Grid ColumnDefinitions="38,*,64" ColumnSpacing="6">
+                                  <TextBlock Text="{Binding MinLabel}" Classes="muted" FontSize="11" VerticalAlignment="Center" />
+                                  <Slider Grid.Column="1" Value="{Binding Min}" Minimum="{Binding Lower}" Maximum="{Binding Upper}" SmallChange="{Binding Step}" />
+                                  <NumericUpDown Grid.Column="2" Value="{Binding Min}" Minimum="{Binding Lower}" Maximum="{Binding Upper}" Increment="{Binding Step}" FormatString="0.###" ShowButtonSpinner="False" FontSize="12" MinHeight="0" Height="28" Padding="6,0" VerticalContentAlignment="Center" VerticalAlignment="Center" HorizontalContentAlignment="Center" />
+                                </Grid>
+                                <Grid ColumnDefinitions="38,*,64" ColumnSpacing="6" IsVisible="{Binding ShowMax}">
+                                  <TextBlock Text="max" Classes="muted" FontSize="11" VerticalAlignment="Center" />
+                                  <Slider Grid.Column="1" Value="{Binding Max}" Minimum="{Binding Lower}" Maximum="{Binding Upper}" SmallChange="{Binding Step}" />
+                                  <NumericUpDown Grid.Column="2" Value="{Binding Max}" Minimum="{Binding Lower}" Maximum="{Binding Upper}" Increment="{Binding Step}" FormatString="0.###" ShowButtonSpinner="False" FontSize="12" MinHeight="0" Height="28" Padding="6,0" VerticalContentAlignment="Center" VerticalAlignment="Center" HorizontalContentAlignment="Center" />
+                                </Grid>
+                                <CheckBox IsChecked="{Binding IsRangeMode}" Content="Random range (min to max)" FontSize="11.5" ToolTip.Tip="The engine draws a value between min and max" />
+                              </StackPanel>
+                              <TextBox Text="{Binding Text}" Watermark="(not set)" IsVisible="{Binding IsNumber}" FontFamily="Cascadia Mono,Consolas,monospace" FontSize="12" />
+
+                              <ItemsControl ItemsSource="{Binding QuickValues}" IsVisible="{Binding HasQuickValues}">
+                                <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                  <DataTemplate x:DataType="x:String">
+                                    <Button Classes="quick" Content="{Binding}" Command="{ReflectionBinding $parent[StackPanel].DataContext.ApplyQuickCommand}" CommandParameter="{Binding}" />
+                                  </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                              </ItemsControl>
+
+                              <AutoCompleteBox Text="{Binding Text}" ItemsSource="{Binding Suggestions}" IsVisible="{Binding HasSuggestions}" FilterMode="ContainsOrdinal" MinimumPrefixLength="0" Watermark="(not set)" />
+                              <TextBox Text="{Binding Text}" Watermark="(not set)" DragDrop.AllowDrop="True" IsVisible="{Binding ShowTextBox}" />
+                              <CheckBox IsChecked="{Binding Flag}" IsVisible="{Binding IsFlag}" Content="{Binding Label}" />
+                              <TextBlock Text="{Binding Reading}" Classes="reading" />
+                              <TextBlock Text="{Binding StatusText}" Foreground="{Binding StatusBrush}" FontSize="11.5" TextWrapping="Wrap" IsVisible="{Binding HasStatus}" />
+                            </StackPanel>
+                          </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                      </ItemsControl>
                     </StackPanel>
                   </DataTemplate>
                 </ItemsControl.ItemTemplate>

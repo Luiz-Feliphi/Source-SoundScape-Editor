@@ -9,6 +9,23 @@ using SoundscapeTool.KeyValues;
 
 namespace SoundscapeTool.App.ViewModels;
 
+/// <summary>Slider bounds of a numeric key; a value like <c>"0.4,0.8"</c> is a range the engine draws from.</summary>
+public sealed record NumberSpec(double Lower, double Upper, double Step, double Default);
+
+/// <summary>A titled set of fields in the properties panel.</summary>
+public sealed class FieldGroup
+{
+    public FieldGroup(string title, IEnumerable<FieldViewModel> fields)
+    {
+        Title = title;
+        Fields = new ObservableCollection<FieldViewModel>(fields);
+    }
+
+    public string Title { get; }
+
+    public ObservableCollection<FieldViewModel> Fields { get; }
+}
+
 public enum FieldKind
 {
     Text,
@@ -26,12 +43,26 @@ public sealed partial class FieldViewModel : ObservableObject
     private readonly Action<string?> _write;
     private readonly Func<string?, string> _describe;
     private bool _refreshing;
+    private bool _syncing;
+    private bool _composing;
 
     [ObservableProperty]
     private string _text = string.Empty;
 
     [ObservableProperty]
     private bool _isSet;
+
+    [ObservableProperty]
+    private double _min;
+
+    [ObservableProperty]
+    private double _max;
+
+    [ObservableProperty]
+    private bool _isRangeMode;
+
+    [ObservableProperty]
+    private bool _numbersValid = true;
 
     [ObservableProperty]
     private string _reading = string.Empty;
@@ -43,8 +74,10 @@ public sealed partial class FieldViewModel : ObservableObject
     private IBrush? _statusBrush;
 
     public FieldViewModel(string key, string label, string tooltip, Func<string?> read, Action<string?> write, Func<string?, string> describe,
-        IReadOnlyList<string>? suggestions = null, FieldKind kind = FieldKind.Text)
+        IReadOnlyList<string>? suggestions = null, FieldKind kind = FieldKind.Text, NumberSpec? number = null, IReadOnlyList<string>? quickValues = null)
     {
+        Number = number;
+        QuickValues = quickValues ?? Array.Empty<string>();
         Key = key;
         Label = label;
         Tooltip = tooltip;
@@ -74,7 +107,136 @@ public sealed partial class FieldViewModel : ObservableObject
 
     public bool HasSuggestions => Suggestions.Count > 0;
 
-    public bool ShowTextBox => IsText && !HasSuggestions;
+    public bool ShowTextBox => IsText && !HasSuggestions && Number is null;
+
+    public string Group { get; set; } = "General";
+
+    public NumberSpec? Number { get; }
+
+    public IReadOnlyList<string> QuickValues { get; }
+
+    public bool HasQuickValues => QuickValues.Count > 0;
+
+    public bool IsNumber => Number is not null;
+
+    public double Lower => Number?.Lower ?? 0;
+
+    public double Upper => Number?.Upper ?? 1;
+
+    public double Step => Number?.Step ?? 0.1;
+
+    public bool ShowSliders => Number is not null && NumbersValid;
+
+    public bool ShowMax => ShowSliders && IsRangeMode;
+
+    public string MinLabel => IsRangeMode ? "min" : "value";
+
+    partial void OnNumbersValidChanged(bool value)
+    {
+        OnPropertyChanged(nameof(ShowSliders));
+        OnPropertyChanged(nameof(ShowMax));
+    }
+
+    partial void OnIsRangeModeChanged(bool value)
+    {
+        OnPropertyChanged(nameof(ShowMax));
+        OnPropertyChanged(nameof(MinLabel));
+        if (!_syncing)
+        {
+            if (value)
+            {
+                Max = Min;
+            }
+
+            Compose();
+        }
+    }
+
+    partial void OnMinChanged(double value)
+    {
+        if (_syncing)
+        {
+            return;
+        }
+
+        if (IsRangeMode && Max < value)
+        {
+            _syncing = true;
+            Max = value;
+            _syncing = false;
+        }
+
+        Compose();
+    }
+
+    partial void OnMaxChanged(double value)
+    {
+        if (_syncing)
+        {
+            return;
+        }
+
+        if (Min > value)
+        {
+            _syncing = true;
+            Min = value;
+            _syncing = false;
+        }
+
+        Compose();
+    }
+
+    private static string FormatNumber(double v) => Math.Round(v, 3).ToString("0.###", System.Globalization.CultureInfo.InvariantCulture);
+
+    /// <summary>Writes the slider values as <c>"min"</c> or <c>"min,max"</c>.</summary>
+    private void Compose()
+    {
+        _composing = true;
+        Text = IsRangeMode ? $"{FormatNumber(Min)},{FormatNumber(Max)}" : FormatNumber(Min);
+        _composing = false;
+    }
+
+    /// <summary>Reads <c>"a"</c> or <c>"a,b"</c> into the sliders; anything else leaves only the text box.</summary>
+    private void SyncNumbers(string? value)
+    {
+        if (Number is null)
+        {
+            return;
+        }
+
+        _syncing = true;
+        var inv = System.Globalization.CultureInfo.InvariantCulture;
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            Min = Max = Number.Default;
+            IsRangeMode = false;
+            NumbersValid = true;
+        }
+        else
+        {
+            var parts = value.Split(',');
+            bool ok = parts.Length is 1 or 2 && double.TryParse(parts[0].Trim(), System.Globalization.NumberStyles.Float, inv, out var a);
+            double b = 0;
+            if (ok && parts.Length == 2)
+            {
+                ok = double.TryParse(parts[1].Trim(), System.Globalization.NumberStyles.Float, inv, out b);
+            }
+
+            NumbersValid = ok;
+            if (ok)
+            {
+                double.TryParse(parts[0].Trim(), System.Globalization.NumberStyles.Float, inv, out var first);
+                Min = first;
+                IsRangeMode = parts.Length == 2;
+                Max = parts.Length == 2 ? b : first;
+            }
+        }
+
+        _syncing = false;
+    }
+
+    [RelayCommand]
+    private void ApplyQuick(string? value) => Text = value ?? string.Empty;
 
     public bool HasStatus => !string.IsNullOrEmpty(StatusText);
 
@@ -105,6 +267,7 @@ public sealed partial class FieldViewModel : ObservableObject
 
         IsSet = value is not null;
         Reading = _describe(value);
+        SyncNumbers(value);
         _refreshing = false;
         OnPropertyChanged(nameof(Flag));
     }
@@ -119,6 +282,10 @@ public sealed partial class FieldViewModel : ObservableObject
         _write(value);
         IsSet = true;
         Reading = _describe(value);
+        if (!_composing)
+        {
+            SyncNumbers(value);
+        }
     }
 
     [RelayCommand]
@@ -220,6 +387,9 @@ public sealed partial class EditorViewModel : ObservableObject
 
     public ObservableCollection<FieldViewModel> Fields { get; } = new();
 
+    /// <summary>The fields under their headings (Source, Sound, Timing, Spatial…), in display order.</summary>
+    public ObservableCollection<FieldGroup> Groups { get; } = new();
+
     public ObservableCollection<WaveItemViewModel> Waves { get; } = new();
 
     public bool HasWaves => Rule is RandomRule;
@@ -309,18 +479,68 @@ public sealed partial class EditorViewModel : ObservableObject
             kind: FieldKind.Flag));
     }
 
+    private static readonly Dictionary<string, NumberSpec> Numbers = new()
+    {
+        [Keys.Volume] = new NumberSpec(0, 1, 0.05, 1),
+        [Keys.Pitch] = new NumberSpec(1, 255, 1, 100),
+        [Keys.Time] = new NumberSpec(0, 120, 0.5, 10),
+        [Keys.DspVolume] = new NumberSpec(0, 2, 0.05, 1),
+    };
+
+    private static readonly Dictionary<string, string[]> Quick = new()
+    {
+        [Keys.Volume] = new[] { "0.25", "0.5", "0.75", "1", "0.4,0.8" },
+        [Keys.Pitch] = new[] { "80", "100", "120", "95,105" },
+        [Keys.Time] = new[] { "5", "10,20", "30,60" },
+        [Keys.Position] = new[] { "0", "1", "2", "3", "4", "5", "6", "7" },
+    };
+
+    private string GroupOf(string key) => (Rule, key) switch
+    {
+        (null, Keys.Name) => "Identity",
+        (null, _) => "Effects",
+        (NestedRule, Keys.Name) => "Soundscape",
+        (NestedRule, Keys.Volume) => "Sound",
+        (NestedRule, _) => "Positions",
+        (_, Keys.Wave) => "Source",
+        (_, Keys.Time) => "Timing",
+        (_, Keys.Volume or Keys.Pitch) => "Sound",
+        (_, Keys.SuppressOnRestore) => "Behaviour",
+        _ => "Spatial",
+    };
+
     private FieldViewModel Scalar(string key, string label, string tooltip, Func<string?, string> describe, IReadOnlyList<string>? suggestions = null)
     {
+        Numbers.TryGetValue(key, out var number);
+        Quick.TryGetValue(key, out var quick);
+        // A position list already shows its choices as a drop-down; keep the chips for quick one-click use.
+        if (key == Keys.Position && Rule is RandomRule)
+        {
+            quick = quick?.Concat(new[] { "random" }).ToArray();
+        }
+
         var rule = Rule;
         var soundscape = Soundscape;
         Func<string?> read = rule is not null ? () => rule.Get(key) : () => soundscape.Get(key);
         Action<string?> write = rule is not null
             ? v => _main.Edit($"Change {key}", () => rule.Set(key, v), $"{key}@{rule.Node.GetHashCode()}")
             : v => _main.Edit($"Change {key}", () => soundscape.Set(key, v), $"{key}@{soundscape.Node.GetHashCode()}");
-        return new FieldViewModel(key, label, tooltip, read, write, describe, suggestions);
+        return new FieldViewModel(key, label, tooltip, read, write, describe, suggestions, number: number, quickValues: quick);
     }
 
-    private void Add(FieldViewModel field) => Fields.Add(field);
+    private void Add(FieldViewModel field)
+    {
+        field.Group = GroupOf(field.Key);
+        Fields.Add(field);
+        var group = Groups.FirstOrDefault(g => g.Title == field.Group);
+        if (group is null)
+        {
+            group = new FieldGroup(field.Group, Array.Empty<FieldViewModel>());
+            Groups.Add(group);
+        }
+
+        group.Fields.Add(field);
+    }
 
     private void LoadWaves(RandomRule random)
     {

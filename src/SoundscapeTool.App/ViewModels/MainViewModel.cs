@@ -182,6 +182,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     public bool HasRule => SelectedRule is not null;
 
+    /// <summary>A soundscape is open but has no rules yet: the list shows the "add your first rule" cards.</summary>
+    public bool HasNoRules => SelectedSoundscape is not null && Rules.Count == 0;
+
     public string SoundscapeTitle => SelectedSoundscape?.Name ?? "No soundscape selected";
 
     public string SoundscapeSubtitle => SelectedSoundscape is null
@@ -422,6 +425,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             }
         }
 
+        OnPropertyChanged(nameof(HasNoRules));
         var target = selectIndex is { } idx && idx >= 0 && idx < Rules.Count ? Rules[idx] : null;
         if (ReferenceEquals(target, SelectedRule))
         {

@@ -371,6 +371,32 @@ public class PreviewEngineTests
     }
 
     [Fact]
+    public void ChangingTheDistanceOfARunningPreviewKeepsTimersAndMovesTheSounds()
+    {
+        var rig = new Rig();
+        rig.Play($"\"s\" {{ \"playlooping\" {{ \"volume\" \"1\" \"position\" \"0\" \"soundlevel\" \"SNDLVL_70dB\" {Loop} }} " +
+                 "\"playrandom\" { \"time\" \"100\" \"volume\" \"1\" \"pitch\" \"100\" \"position\" \"0\" \"rndwave\" { \"wave\" \"other.wav\" } } }", "s", ListenerSetup.AllPositions(500));
+        rig.Run(0.5);
+        double timer = rig.Engine.Snapshot().Upcoming.Single().NextPlayTime;
+        float before = rig.Mixer.SnapshotVoices().Single().TargetLeft + rig.Mixer.SnapshotVoices().Single().TargetRight;
+        int voices = rig.Mixer.SnapshotVoices().Count;
+
+        Assert.True(rig.Engine.UpdateListener(ListenerSetup.AllPositions(100)));
+        rig.Run(0.1);
+
+        var snap = rig.Engine.Snapshot();
+        Assert.Equal(timer, snap.Upcoming.Single().NextPlayTime); // the waiting shot was not rescheduled
+        Assert.Equal(voices, rig.Mixer.SnapshotVoices().Count);   // the loop was not restarted
+        Assert.Equal(100, snap.Sounds.Single().Distance);
+        var v = rig.Mixer.SnapshotVoices().Single();
+        Assert.True(v.TargetLeft + v.TargetRight > before);       // closer is louder
+
+        // A different set of positions changes which sounds exist: the caller has to restart.
+        Assert.False(rig.Engine.UpdateListener(ListenerSetup.OnlyPosition(1)));
+        Assert.False(rig.Engine.UpdateListener(ListenerSetup.Flat()));
+    }
+
+    [Fact]
     public void RestartingForANewListenerStopsEverythingOfThePreviousRun()
     {
         // A 20 s one-shot: after a plain Start it would still be playing next to the next shot of the new run.

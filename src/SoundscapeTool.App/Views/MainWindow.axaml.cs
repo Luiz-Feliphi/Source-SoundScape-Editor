@@ -407,6 +407,9 @@ public partial class MainWindow : Window, IDialogs
 
     private void OnExit(object? sender, RoutedEventArgs e) => Close();
 
+    /// <summary>The cards run their command; this just closes the flyout they are in.</summary>
+    private void OnAddRuleCard(object? sender, RoutedEventArgs e) => AddRuleButton.Flyout?.Hide();
+
     private async void OnAbout(object? sender, RoutedEventArgs e) =>
         await ShowMessageAsync("About Soundscape Tool",
             "Soundscape Tool 0.1 — a free, open-source editor for Source Engine soundscapes.\n\n" +

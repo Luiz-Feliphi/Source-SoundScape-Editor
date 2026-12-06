@@ -192,6 +192,44 @@ public sealed class PreviewEngine : IDisposable
         }
     });
 
+    /// <summary>
+    /// Moves the sound positions of a running preview (a new distance or direction) without touching the schedule:
+    /// waiting random sounds keep their timers and loops keep playing; sounds already playing are re-mixed at once.
+    /// Returns false, and does nothing, when the new listener has a different set of positions (or spatialisation):
+    /// that changes which sounds exist, so the caller must <see cref="Restart"/> instead.
+    /// </summary>
+    public bool UpdateListener(ListenerSetup listener)
+    {
+        if (!_listener.SameLayoutAs(listener))
+        {
+            return false;
+        }
+
+        _commands.Enqueue(() =>
+        {
+            _listener = listener;
+            foreach (var slot in _loops.Where(l => l.PositionIndex >= 0))
+            {
+                slot.Position = listener.Slots[slot.PositionIndex];
+            }
+
+            foreach (var entry in _randoms.Where(r => r.PositionIndex >= 0))
+            {
+                entry.Position = listener.Slots[entry.PositionIndex];
+            }
+
+            foreach (var shot in _oneShots.Where(s => s.PositionIndex >= 0))
+            {
+                shot.Position = listener.Slots[shot.PositionIndex];
+                (shot.BaseLeft, shot.BaseRight) = Gains(shot.Volume, shot.SoundLevel, shot.IsAmbient, shot.Position, shot.Wave, shot.Voice.Clip);
+                shot.BaseDspMix = WetShare(shot.MixParams, shot.SoundLevel, shot.IsAmbient, shot.Position, shot.Wave);
+            }
+
+            ApplyGains();
+        });
+        return true;
+    }
+
     /// <summary>Loads every wave the program can play into the cache. Call on a background thread before <see cref="Start(PreviewProgram, ListenerSetup)"/>.</summary>
     public IReadOnlyList<ClipResult> Preload(PreviewProgram program, CancellationToken ct = default)
     {
@@ -1203,7 +1241,7 @@ public sealed class PreviewEngine : IDisposable
 
         public bool IsAmbient { get; }
 
-        public PositionSlot Position { get; }
+        public PositionSlot Position { get; set; }
 
         public int PositionIndex { get; }
 
