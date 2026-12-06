@@ -361,6 +361,32 @@ public sealed partial class WaveItemViewModel : ObservableObject
     public void Assign(string value) => Text = value;
 }
 
+/// <summary>A rule that nests the soundscape being shown; <see cref="GoCommand"/> jumps to it.</summary>
+public sealed partial class UsedByItem : ObservableObject
+{
+    private readonly MainViewModel _main;
+
+    public UsedByItem(MainViewModel main, Soundscape owner, SoundscapeRule rule, string title, string detail)
+    {
+        _main = main;
+        Owner = owner;
+        Rule = rule;
+        Title = title;
+        Detail = detail;
+    }
+
+    public Soundscape Owner { get; }
+
+    public SoundscapeRule Rule { get; }
+
+    public string Title { get; }
+
+    public string Detail { get; }
+
+    [RelayCommand]
+    private void Go() => _main.GoToRule(Owner, Rule);
+}
+
 /// <summary>The properties panel: either a soundscape's own keys or one rule's keys.</summary>
 public sealed partial class EditorViewModel : ObservableObject
 {
@@ -390,6 +416,33 @@ public sealed partial class EditorViewModel : ObservableObject
     /// <summary>The fields under their headings (Source, Sound, Timing, Spatial…), in display order.</summary>
     public ObservableCollection<FieldGroup> Groups { get; } = new();
 
+    /// <summary>Rules elsewhere that nest this soundscape (shown when no rule is selected).</summary>
+    public ObservableCollection<UsedByItem> UsedBy { get; } = new();
+
+    public bool ShowUsedBy => Rule is null;
+
+    public bool HasUsedBy => UsedBy.Count > 0;
+
+    public bool HasNoUsers => Rule is null && UsedBy.Count == 0;
+
+    public string UsedByTitle => UsedBy.Count == 1 ? "USED AS NESTED BY 1 RULE" : $"USED AS NESTED BY {UsedBy.Count} RULES";
+
+    private void LoadUsedBy()
+    {
+        UsedBy.Clear();
+        if (Rule is null)
+        {
+            foreach (var user in _main.FindUsers(Soundscape.Name))
+            {
+                UsedBy.Add(user);
+            }
+        }
+
+        OnPropertyChanged(nameof(HasUsedBy));
+        OnPropertyChanged(nameof(HasNoUsers));
+        OnPropertyChanged(nameof(UsedByTitle));
+    }
+
     public ObservableCollection<WaveItemViewModel> Waves { get; } = new();
 
     public bool HasWaves => Rule is RandomRule;
@@ -416,6 +469,7 @@ public sealed partial class EditorViewModel : ObservableObject
         e.Add(e.Scalar(Keys.DspVolume, "DSP volume", "Sets the dsp_volume convar while active.", v => v is null ? "Not set: dsp_volume is reverted to its default." : $"dsp_volume {EngineNumbers.Format(EngineNumbers.Atof(v))}"));
         e.Add(e.Scalar(Keys.SoundMixer, "Sound mixer", "Name of a sound mixer from soundmixers.txt (sets snd_soundmixer). Not simulated.", v => v is null ? "Not set: snd_soundmixer is reverted." : "snd_soundmixer " + v));
         e.LoadUnknown(soundscape.UnknownEntries);
+        e.LoadUsedBy();
         return e;
     }
 
@@ -588,6 +642,7 @@ public sealed partial class EditorViewModel : ObservableObject
         }
 
         LoadUnknown(Rule?.UnknownEntries ?? Soundscape.UnknownEntries);
+        LoadUsedBy();
         OnPropertyChanged(nameof(Title));
     }
 

@@ -311,6 +311,9 @@ public partial class MainWindow : Window, IDialogs
 
         _dragStart = null;
         _dragItem = null;
+
+        // Picking a sound up silences the Asset Browser's own preview of it (the soundscape preview keeps playing).
+        Vm?.Assets.StopPlaybackCommand.Execute(null);
         var entry = new DataTransferItem();
         entry.Set(WaveFormat, item.SoundPath);
         entry.SetText(item.SoundPath);
@@ -343,14 +346,28 @@ public partial class MainWindow : Window, IDialogs
             case EditorViewModel:
                 vm.AddWaveToSelectedRandom(wave);
                 break;
+            case RulesDropTarget rules:
+                _ = vm.DropWaveOnRulesAsync(wave, rules.Rule);
+                break;
         }
     }
 
     /// <summary>The wave field, rndwave entry or rndwave list under the pointer.</summary>
     private static object? FindDropTarget(object? source)
     {
+        RuleViewModel? rule = null;
         for (var v = source as Visual; v is not null; v = v.GetVisualParent())
         {
+            if (v is Control { DataContext: RuleViewModel r })
+            {
+                rule ??= r;
+            }
+
+            if (v is Control { Name: "RulesDropZone" })
+            {
+                return new RulesDropTarget(rule);
+            }
+
             if (v is Control { DataContext: FieldViewModel { IsWave: true } field })
             {
                 return field;
@@ -369,6 +386,9 @@ public partial class MainWindow : Window, IDialogs
 
         return null;
     }
+
+    /// <summary>The rule list, with the rule under the pointer (if any).</summary>
+    private sealed record RulesDropTarget(RuleViewModel? Rule);
 
     private void OnAssetDoubleTapped(object? sender, TappedEventArgs e)
     {
@@ -408,7 +428,7 @@ public partial class MainWindow : Window, IDialogs
     private void OnExit(object? sender, RoutedEventArgs e) => Close();
 
     /// <summary>The cards run their command; this just closes the flyout they are in.</summary>
-    private void OnAddRuleCard(object? sender, RoutedEventArgs e) => AddRuleButton.Flyout?.Hide();
+    private void OnAddRuleCard(object? sender, RoutedEventArgs e) => this.FindControl<Button>("AddRuleButton")?.Flyout?.Hide();
 
     private async void OnAbout(object? sender, RoutedEventArgs e) =>
         await ShowMessageAsync("About Soundscape Tool",
@@ -509,6 +529,29 @@ public partial class MainWindow : Window, IDialogs
         {
             await clipboard.SetTextAsync(text);
         }
+    }
+
+    public async Task<string?> ChooseAsync(string title, string message, IReadOnlyList<DialogChoice> choices)
+    {
+        string? result = null;
+        var dialog = CreateDialog(title, message, out var buttons);
+        var list = new StackPanel { Spacing = 6, Margin = new Thickness(0, 0, 0, 14), MinWidth = 380 };
+        foreach (var choice in choices)
+        {
+            var text = new StackPanel { Spacing = 1 };
+            text.Children.Add(new TextBlock { Text = choice.Title, FontWeight = Avalonia.Media.FontWeight.SemiBold });
+            text.Children.Add(new TextBlock { Text = choice.Description, FontSize = 11.5, TextWrapping = Avalonia.Media.TextWrapping.Wrap, Opacity = 0.7 });
+            var button = new Button { Content = text, HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Left, Padding = new Thickness(12, 8) };
+            button.Classes.Add("card");
+            string id = choice.Id;
+            button.Click += (_, _) => { result = id; dialog.Close(); };
+            list.Children.Add(button);
+        }
+
+        ((StackPanel)dialog.Content!).Children.Insert(1, list);
+        AddButton(buttons, "Cancel", false, () => dialog.Close());
+        await dialog.ShowDialog(this);
+        return result;
     }
 
     private static Window CreateDialog(string title, string message, out StackPanel buttons)

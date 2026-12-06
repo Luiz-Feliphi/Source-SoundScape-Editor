@@ -1,8 +1,14 @@
 namespace SoundscapeTool.App.Services;
 
 /// <summary>What the view models need from the window (pickers, prompts, clipboard), so they stay testable.</summary>
+/// <summary>One choice of <see cref="IDialogs.ChooseAsync"/>.</summary>
+public sealed record DialogChoice(string Id, string Title, string Description);
+
 public interface IDialogs
 {
+    /// <summary>Shows the choices as large buttons; returns the chosen <see cref="DialogChoice.Id"/>, or null when cancelled.</summary>
+    Task<string?> ChooseAsync(string title, string message, IReadOnlyList<DialogChoice> choices);
+
     Task<IReadOnlyList<string>> OpenFilesAsync(string title);
 
     Task<string?> OpenFolderAsync(string title);

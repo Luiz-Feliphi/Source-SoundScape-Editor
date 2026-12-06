@@ -55,6 +55,17 @@ internal sealed class FakeDialogs : IDialogs
 
     public Task<string?> OpenFolderAsync(string title) => Task.FromResult<string?>(null);
 
+    public string? ChoiceAnswer { get; set; }
+
+    public List<string> ChoicesOffered { get; } = new();
+
+    public Task<string?> ChooseAsync(string title, string message, IReadOnlyList<DialogChoice> choices)
+    {
+        ChoicesOffered.Clear();
+        ChoicesOffered.AddRange(choices.Select(c => c.Id));
+        return Task.FromResult(ChoiceAnswer);
+    }
+
     public Task<string?> SaveFileAsync(string title, string suggestedName) => Task.FromResult(SavePath);
 
     public Task<bool?> AskAsync(string title, string message, string yes, string no, bool allowCancel) => Task.FromResult(AskAnswer);
@@ -337,6 +348,76 @@ public sealed class MainWindowTests
         Assert.False(vm.HasNoRules);
         Assert.Equal("Timing", vm.Editor!.Fields.Single(f => f.Key == "time").Group);
         Assert.Equal(RuleKind.Random, vm.SelectedRule!.Rule.Kind);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task A_sound_dropped_on_the_rules_asks_what_it_should_become()
+    {
+        var (window, vm, dialogs) = Open(TempCopy(Sample));
+        string text() => Editor(window).Text;
+
+        // On a random rule: offered to join its rndwave list.
+        dialogs.ChoiceAnswer = "add";
+        await vm.DropWaveOnRulesAsync("ambient/new.wav", vm.Rules[1]);
+        Assert.Equal(new[] { "add", "loop", "random" }, dialogs.ChoicesOffered);
+        Assert.Contains("\"ambient/new.wav\"", text());
+        Assert.Equal(2, vm.Rules.Count);
+
+        // On a loop: offered to replace its wave, keeping the other keys.
+        dialogs.ChoiceAnswer = "replace";
+        await vm.DropWaveOnRulesAsync("ambient/replaced.wav", vm.Rules[0]);
+        Assert.Equal(new[] { "replace", "loop", "random" }, dialogs.ChoicesOffered);
+        Assert.DoesNotContain("ambient/a.wav", text());
+        Assert.Contains("\"ambient/replaced.wav\"", text());
+        Assert.Contains("\"volume\" \"0.5\"", text());
+
+        // Anywhere else: a new rule after the selected one.
+        dialogs.ChoiceAnswer = "loop";
+        await vm.DropWaveOnRulesAsync("ambient/loop.wav", null);
+        Assert.Equal(new[] { "loop", "random" }, dialogs.ChoicesOffered);
+        Assert.Equal(3, vm.Rules.Count);
+        // It lands right after the selected rule and becomes the selection.
+        Assert.Equal("ambient/loop.wav", ((LoopingRule)vm.SelectedRule!.Rule).Wave);
+        Assert.Equal(1, vm.SelectedRule.Index);
+
+        dialogs.ChoiceAnswer = "random";
+        await vm.DropWaveOnRulesAsync("ambient/rnd.wav", null);
+        Assert.Equal(4, vm.Rules.Count);
+        Assert.Equal(new[] { "ambient/rnd.wav" }, ((RandomRule)vm.SelectedRule!.Rule).Waves);
+        Assert.Equal(2, vm.SelectedRule.Index);
+
+        // Cancelling changes nothing; one undo reverts one drop.
+        dialogs.ChoiceAnswer = null;
+        await vm.DropWaveOnRulesAsync("ambient/none.wav", null);
+        Assert.DoesNotContain("none.wav", text());
+        vm.UndoCommand.Execute(null);
+        Assert.Equal(3, vm.Rules.Count);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void A_soundscape_lists_the_rules_that_nest_it_and_each_one_can_be_opened()
+    {
+        var (window, vm, _) = Open(TempCopy(Sample));
+        Assert.Equal("test.one", vm.SelectedSoundscape!.Name);
+        Assert.Null(vm.SelectedRule);
+
+        var user = Assert.Single(vm.Editor!.UsedBy);
+        Assert.Equal("test.two", user.Title);
+        Assert.Contains("rule 1", user.Detail);
+        Assert.Contains("volume 0.5", user.Detail);
+        Assert.True(vm.Editor.HasUsedBy);
+
+        user.GoCommand.Execute(null);
+        Assert.Equal("test.two", vm.SelectedSoundscape!.Name);
+        Assert.IsType<NestedRule>(vm.SelectedRule!.Rule);
+        Assert.Equal("test.one", ((NestedRule)vm.SelectedRule.Rule).Name);
+
+        // A soundscape nobody nests says so; a rule's own panel has no such list.
+        vm.SelectedRule = null;
+        Assert.True(vm.Editor!.HasNoUsers);
+        Assert.False(vm.Editor.ShowUsedBy && vm.Editor.HasUsedBy);
         window.Close();
     }
 

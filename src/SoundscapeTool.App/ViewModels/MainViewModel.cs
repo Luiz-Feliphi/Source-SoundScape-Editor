@@ -868,6 +868,60 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         }
     }
 
+    /// <summary>
+    /// A sound dropped on the rule list: asks what it should become (a new loop, a new random rule, another wave of the
+    /// random rule it was dropped on, or the wave of the loop it was dropped on) and does it as one undo step.
+    /// </summary>
+    public async Task DropWaveOnRulesAsync(string wave, RuleViewModel? target)
+    {
+        if (SelectedSoundscape is not { } s)
+        {
+            StatusText = "Select a soundscape first, then drop the sound on its rules.";
+            return;
+        }
+
+        var choices = new List<DialogChoice>();
+        if (target?.Rule is RandomRule)
+        {
+            choices.Add(new DialogChoice("add", $"Add to \"{target.Title}\"", "Another possible sound of this playrandom rule (rndwave)."));
+        }
+
+        if (target?.Rule is LoopingRule)
+        {
+            choices.Add(new DialogChoice("replace", $"Replace the wave of \"{target.Title}\"", "Keeps this playlooping rule's volume, pitch and position."));
+        }
+
+        choices.Add(new DialogChoice("loop", "New loop (playlooping)", "Plays this sound continuously."));
+        choices.Add(new DialogChoice("random", "New random rule (playrandom)", "Plays this sound now and then, at random intervals."));
+
+        string? choice = await Dialogs.ChooseAsync("Use this sound", wave, choices);
+        if (choice is null)
+        {
+            return;
+        }
+
+        int after = target?.Index ?? SelectedRule?.Index ?? Rules.Count - 1;
+        switch (choice)
+        {
+            case "add" when target?.Rule is RandomRule random:
+                Edit("Add wave", () => random.AddWave(wave));
+                RebuildRules(target.Index);
+                break;
+            case "replace" when target?.Rule is LoopingRule loop:
+                Edit("Change wave", () => loop.Wave = wave);
+                RebuildRules(target.Index);
+                break;
+            case "loop":
+                Edit("Add playlooping", () => ((LoopingRule)s.Soundscape.AddRule(RuleKind.Looping, after)).Wave = wave);
+                RebuildRules(Math.Min(after + 1, Rules.Count - 1));
+                break;
+            case "random":
+                Edit("Add playrandom", () => ((RandomRule)s.Soundscape.AddRule(RuleKind.Random, after)).AddWave(wave));
+                RebuildRules(Math.Min(after + 1, Rules.Count - 1));
+                break;
+        }
+    }
+
     public void AddWaveToSelectedRandom(string soundPath)
     {
         if (Editor?.Rule is RandomRule random)
@@ -875,6 +929,43 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             Edit("Add wave", () => random.AddWave(soundPath));
         }
     }
+
+    /// <summary>Selects a nesting rule in the soundscape that contains it, in whichever open file that is.</summary>
+    public bool GoToRule(Soundscape owner, SoundscapeRule rule)
+    {
+        var document = Documents.FirstOrDefault(d => ReferenceEquals(d.Document.Script, owner.Script));
+        if (document is null)
+        {
+            StatusText = $"The file of \"{owner.Name}\" is no longer open.";
+            return false;
+        }
+
+        if (!string.IsNullOrEmpty(Filter))
+        {
+            Filter = string.Empty;
+        }
+
+        var item = document.Soundscapes.FirstOrDefault(s => ReferenceEquals(s.Soundscape.Node, owner.Node));
+        if (item is null)
+        {
+            return false;
+        }
+
+        SelectedTreeItem = item;
+        SelectedRule = Rules.FirstOrDefault(r => ReferenceEquals(r.Rule.Node, rule.Node)) ?? SelectedRule;
+        return true;
+    }
+
+    /// <summary>The rules, in every open file, that nest the soundscape <paramref name="name"/>.</summary>
+    public IReadOnlyList<UsedByItem> FindUsers(string name) => Library.FindNesters(name)
+        .Select(n =>
+        {
+            var file = Documents.FirstOrDefault(d => ReferenceEquals(d.Document.Script, n.Owner.Script))?.Document.FileName ?? "?";
+            int index = n.Owner.Rules.ToList().IndexOf(n.Rule) + 1;
+            string volume = n.Rule.Get(Keys.Volume) is { } v ? $" · volume {v}" : string.Empty;
+            return new UsedByItem(this, n.Owner, n.Rule, n.Owner.Name, $"{file} · rule {index}{volume}");
+        })
+        .ToList();
 
     /// <summary>Selects the soundscape the engine would find for a name (first loaded file wins).</summary>
     public bool GoToSoundscape(string? name)

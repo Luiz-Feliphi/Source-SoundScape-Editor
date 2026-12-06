@@ -381,11 +381,11 @@
                 </WrapPanel>
                 <TextBlock DockPanel.Dock="Top" Classes="muted" FontSize="11.5" Margin="2,0,0,6" TextWrapping="Wrap"
                            Text="M mutes and S solos a rule in the preview only; the slider is a preview-only gain. They never change the file." />
-                <Grid>
+                <Grid x:Name="RulesDropZone" DragDrop.AllowDrop="True" Background="Transparent">
                   <Border IsVisible="{Binding HasNoRules}" VerticalAlignment="Top" Margin="0,12,0,0" Padding="16" CornerRadius="8" BorderBrush="{StaticResource BorderBrushSoft}" BorderThickness="1">
                     <StackPanel Spacing="8" MaxWidth="460">
                     <TextBlock Text="This soundscape has no rules yet" FontSize="15" FontWeight="SemiBold" />
-                    <TextBlock Text="A soundscape is a mix of rules. Pick one to start; you can add more and reorder them at any time." Classes="muted" TextWrapping="Wrap" />
+                    <TextBlock Text="A soundscape is a mix of rules. Pick one to start, or drag a sound from the Assets tab onto this list." Classes="muted" TextWrapping="Wrap" />
                     <Button Classes="card" Command="{Binding AddLoopingCommand}">
                 <Grid ColumnDefinitions="Auto,*">
                   <Border Width="34" Height="34" CornerRadius="6" Background="{StaticResource LoopBrush}" Margin="0,0,10,0" VerticalAlignment="Center">
@@ -679,6 +679,29 @@
                   </DataTemplate>
                 </ItemsControl.ItemTemplate>
               </ItemsControl>
+
+              <StackPanel Spacing="6" IsVisible="{Binding ShowUsedBy}">
+                <TextBlock Text="{Binding UsedByTitle}" Classes="header" Margin="0,4,0,2" IsVisible="{Binding HasUsedBy}" />
+                <TextBlock Text="USED AS NESTED" Classes="header" Margin="0,4,0,2" IsVisible="{Binding HasNoUsers}" />
+                <Border Height="1" Background="{StaticResource BorderBrushSoft}" />
+                <TextBlock Text="No rule in the open files nests this soundscape (playsoundscape)." Classes="muted" FontSize="11.5" TextWrapping="Wrap" IsVisible="{Binding HasNoUsers}" />
+                <ItemsControl ItemsSource="{Binding UsedBy}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:UsedByItem">
+                      <Button Classes="card" Command="{Binding GoCommand}" Margin="0,0,0,4" ToolTip.Tip="Go to the rule that nests this soundscape">
+                        <Grid ColumnDefinitions="Auto,*,Auto">
+                          <PathIcon Data="{StaticResource IconNested}" Foreground="{StaticResource NestedBrush}" Width="13" Height="13" Margin="0,0,8,0" />
+                          <StackPanel Grid.Column="1" Spacing="1">
+                            <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                            <TextBlock Text="{Binding Detail}" Classes="muted" FontSize="11" TextTrimming="CharacterEllipsis" />
+                          </StackPanel>
+                          <TextBlock Grid.Column="2" Text="Go" Classes="muted" VerticalAlignment="Center" />
+                        </Grid>
+                      </Button>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </StackPanel>
 
               <StackPanel Spacing="6" IsVisible="{Binding HasWaves}">
                 <Grid ColumnDefinitions="*,Auto">
