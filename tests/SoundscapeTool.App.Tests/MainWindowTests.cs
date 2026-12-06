@@ -2,6 +2,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
+using Avalonia.Threading;
 using AvaloniaEdit;
 using SoundscapeTool.App;
 using SoundscapeTool.App.Services;
@@ -287,6 +288,52 @@ public sealed class MainWindowTests
         string expected = Sample[..at] + "\"volume\" \"0.75\"" + Sample[(at + "\"volume\" \"0.5\"".Length)..];
         Assert.Equal(expected, File.ReadAllText(path));
         Assert.False(File.Exists(path + ".tmp"));
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void Each_editor_view_gets_the_whole_editor_area()
+    {
+        var (window, vm, _) = Open(TempCopy(Sample));
+        var columns = window.FindControl<Grid>("EditorGrid")!.ColumnDefinitions;
+
+        vm.View = EditorView.Text;
+        Assert.Equal(0, columns[0].Width.Value);
+        Assert.True(columns[2].Width.IsStar);
+
+        vm.View = EditorView.Visual;
+        Assert.True(columns[0].Width.IsStar);
+        Assert.Equal(0, columns[2].Width.Value);
+
+        vm.View = EditorView.Split;
+        Assert.True(columns[0].Width.IsStar && columns[2].Width.IsStar);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void Typing_in_the_text_editor_pairs_suggests_and_keeps_the_caret()
+    {
+        var (window, vm, dialogs) = Open(TempCopy(Sample));
+        vm.View = EditorView.Text;
+        vm.SelectedRule = vm.Rules[0];
+        Dispatcher.UIThread.RunJobs();
+        var editor = Editor(window);
+        int at = editor.Text.IndexOf("\"volume\"", StringComparison.Ordinal);
+        editor.Document.Insert(at, "\n");
+        editor.CaretOffset = at;
+
+        editor.TextArea.PerformTextInput("\"");
+        Assert.Equal('"', editor.Document.GetCharAt(editor.CaretOffset));
+        editor.TextArea.PerformTextInput("p");
+        editor.TextArea.PerformTextInput("i");
+        Assert.Contains("pitch", window.Assist.OpenSuggestions);
+
+        int caret = editor.CaretOffset;
+        var revealed = dialogs.Revealed;
+        vm.FlushText();
+        Dispatcher.UIThread.RunJobs();
+        Assert.Equal(caret, editor.CaretOffset);
+        Assert.Equal(revealed, dialogs.Revealed);
         window.Close();
     }
 

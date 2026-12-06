@@ -4,11 +4,13 @@ using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using SoundscapeTool.App.Services;
+using SoundscapeTool.Core.Editing;
 using SoundscapeTool.Core.Model;
 using SoundscapeTool.Core.References;
 using SoundscapeTool.Core.Validation;
 using SoundscapeTool.KeyValues;
 using SoundscapeTool.Preview;
+using SoundscapeTool.SourceFs.Indexing;
 
 namespace SoundscapeTool.App.ViewModels;
 
@@ -612,8 +614,21 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         }
     }
 
+    /// <summary>Suggestions for the text editor, using the selected game's sounds and the open soundscapes.</summary>
+    public IReadOnlyList<Suggestion> Complete(CompletionContext context) => ScriptCompletion.Suggest(
+        context,
+        query => Game.ActiveIndex?.Search(query, folderPrefix: AssetIndex.SoundFolder)
+            .Where(e => e.Extension is ".wav" or ".mp3").Select(e => e.SoundPath) ?? Enumerable.Empty<string>(),
+        AllSoundscapeNames());
+
     private void RevealNode(ScriptDocument doc, KvNode node)
     {
+        // While typed text is being applied the rules are re-selected; moving the caret then would disrupt typing.
+        if (_applyingText)
+        {
+            return;
+        }
+
         int offset = doc.Script.Document.OffsetOf(node);
         if (offset >= 0)
         {

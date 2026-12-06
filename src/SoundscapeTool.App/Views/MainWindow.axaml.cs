@@ -9,8 +9,10 @@ using Avalonia.Threading;
 using Avalonia.VisualTree;
 using AvaloniaEdit.Highlighting;
 using AvaloniaEdit.Highlighting.Xshd;
+using SoundscapeTool.App.Controls;
 using SoundscapeTool.App.Services;
 using SoundscapeTool.App.ViewModels;
+using SoundscapeTool.Core.Editing;
 
 namespace SoundscapeTool.App.Views;
 
@@ -42,6 +44,7 @@ public partial class MainWindow : Window, IDialogs
     private static readonly DataFormat<string> WaveFormat = DataFormat.CreateStringApplicationFormat("SoundscapeToolWave");
 
     private bool _closeConfirmed;
+    private EditorView? _shownView;
     private bool _settingText;
     private Point? _dragStart;
     private AssetItem? _dragItem;
@@ -56,6 +59,7 @@ public partial class MainWindow : Window, IDialogs
 
         TextEditor.Options.ConvertTabsToSpaces = false;
         TextEditor.Options.IndentationSize = 4;
+        Assist = new ScriptEditorAssist(TextEditor, context => Vm?.Complete(context) ?? Array.Empty<Suggestion>());
         TextEditor.TextChanged += (_, _) =>
         {
             if (!_settingText && DataContext is MainViewModel vm)
@@ -68,6 +72,9 @@ public partial class MainWindow : Window, IDialogs
         AddHandler(DragDrop.DropEvent, OnDrop);
         Closing += OnClosing;
     }
+
+    /// <summary>Completion and other code-editor behaviour of the text view.</summary>
+    public ScriptEditorAssist Assist { get; }
 
     private MainViewModel? Vm => DataContext as MainViewModel;
 
@@ -87,10 +94,30 @@ public partial class MainWindow : Window, IDialogs
             {
                 ApplyVisibility();
             }
+
+            if (args.PropertyName == nameof(MainViewModel.View))
+            {
+                ApplyEditorView();
+            }
         };
         vm.RecentFiles.CollectionChanged += (_, _) => BuildRecentMenu();
         BuildRecentMenu();
         ApplyLayout();
+        ApplyEditorView();
+    }
+
+    /// <summary>Gives the whole editor area to the visible view; a hidden view's column must not keep its share.</summary>
+    private void ApplyEditorView()
+    {
+        if (Vm is not { } vm || vm.View == _shownView)
+        {
+            return;
+        }
+
+        _shownView = vm.View;
+        var columns = EditorGrid.ColumnDefinitions;
+        columns[0].Width = vm.IsVisualVisible ? new GridLength(1, GridUnitType.Star) : new GridLength(0);
+        columns[2].Width = vm.IsTextVisible ? new GridLength(1, GridUnitType.Star) : new GridLength(0);
     }
 
     // ------------------------------------------------------------------ layout
