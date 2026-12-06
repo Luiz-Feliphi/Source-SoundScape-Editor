@@ -67,6 +67,10 @@ public sealed class AppSettings
 
     public double BottomPanelHeight { get; set; } = 260;
 
+    /// <summary>Last folder of soundscape scripts browsed in the Reference tab (e.g. a game's <c>scripts</c> folder, or this
+    /// project's own <c>tests/corpus</c> when running from a source checkout). Never bundled with the application itself.</summary>
+    public string? ReferenceLibraryFolder { get; set; }
+
     public static AppSettings Load()
     {
         try

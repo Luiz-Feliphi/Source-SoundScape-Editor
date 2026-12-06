@@ -59,6 +59,16 @@ public sealed class SoundscapeScript
 
     public bool RemoveSoundscape(Soundscape soundscape) => Document.Root.RemoveChild(soundscape.Node);
 
+    /// <summary>Clones a soundscape from another script (e.g. a reference library) into this one, under <paramref name="newName"/>.</summary>
+    public Soundscape ImportSoundscape(Soundscape source, string newName, Soundscape? after = null)
+    {
+        var copy = source.Node.Clone();
+        copy.Key = newName;
+        int index = after is null ? Document.Root.Children.Count : Document.Root.IndexOf(after.Node) + 1;
+        Document.Root.InsertChild(index, copy);
+        return new Soundscape(copy, this);
+    }
+
     /// <summary>A name not used yet in this file, based on <paramref name="baseName"/>.</summary>
     public string UniqueName(string baseName)
     {

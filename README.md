@@ -23,6 +23,9 @@ other Source games and mods.
 - Asset Browser: folders, search, extension filter, play, copy path, show in Explorer. Drag a file onto a wave field, or onto
   the rule list and pick which rule should use it.
 - A soundscape shows where it is used as a nested one (`playsoundscape`), with a click to go there.
+- **Reference** tab: point it at any folder of soundscape scripts (a game's own, a mod's, or this project's own
+  `tests/corpus` when built from source) to search real rule combinations and clone one into the open file, or copy it
+  as text. Nothing is bundled with the application; only the folder you choose is ever read.
 - Reference checks for every wave: found, missing, found only in another installed game, duplicated (shows which
   copy the engine uses), unsupported format, invalid path.
 

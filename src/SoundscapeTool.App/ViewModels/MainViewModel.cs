@@ -121,6 +121,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         Preview = new PreviewViewModel(this, Audio, Settings);
         Assets = new AssetBrowserViewModel(this, Game, Audio);
         AudioEditor = new AudioEditorViewModel(this);
+        ReferenceLibrary = new ReferenceLibraryViewModel(this, dialogs);
         _checker = Game.CreateChecker();
         _validateTimer = new DispatcherTimer(TimeSpan.FromMilliseconds(300), DispatcherPriority.Background, (_, _) => Validate());
         _textTimer = new DispatcherTimer(TimeSpan.FromMilliseconds(500), DispatcherPriority.Background, (_, _) => ApplyPendingText());
@@ -146,6 +147,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     public AudioEditorViewModel AudioEditor { get; }
 
     public AssetBrowserViewModel Assets { get; }
+
+    public ReferenceLibraryViewModel ReferenceLibrary { get; }
 
     public SoundscapeLibrary Library { get; } = new();
 
@@ -1291,6 +1294,39 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             AfterChange(item, null);
             item.Rebuild(Filter);
             SelectedTreeItem = item.Soundscapes.FirstOrDefault(s => created is not null && ReferenceEquals(s.Soundscape.Node, created.Node));
+        }
+    }
+
+    /// <summary>Clones a soundscape found in the Reference tab into the active document, under a name that is free there.</summary>
+    public void ImportFromReference(Soundscape source)
+    {
+        var item = SelectedSoundscape?.Owner ?? ActiveDocument;
+        if (item is null)
+        {
+            NewFile();
+            item = ActiveDocument;
+        }
+
+        if (item is null)
+        {
+            return;
+        }
+
+        if (item.Document.IsReadOnly)
+        {
+            StatusText = "This file comes from a game archive: use Save As to keep your changes.";
+        }
+
+        string name = item.Document.Script.UniqueName(source.Name);
+        Soundscape? created = null;
+        var after = SelectedSoundscape?.Soundscape;
+        FlushText();
+        if (item.Document.History.Edit("Insert from reference", () => created = item.Document.Script.ImportSoundscape(source, name, after)))
+        {
+            AfterChange(item, null);
+            item.Rebuild(Filter);
+            SelectedTreeItem = item.Soundscapes.FirstOrDefault(s => created is not null && ReferenceEquals(s.Soundscape.Node, created.Node));
+            StatusText = $"Inserted \"{name}\" from the reference library.";
         }
     }
 
