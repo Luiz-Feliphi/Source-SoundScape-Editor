@@ -5,6 +5,7 @@ using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using SoundscapeTool.App.Services;
+using SoundscapeTool.Core.Engine;
 using SoundscapeTool.Core.Model;
 using SoundscapeTool.KeyValues;
 using SoundscapeTool.Preview;
@@ -12,6 +13,9 @@ using SoundscapeTool.Preview;
 namespace SoundscapeTool.App.ViewModels;
 
 public sealed record ListenerPreset(string Id, string Label, string Description);
+
+/// <summary>An engine profile to simulate, or null for "follow the active game".</summary>
+public sealed record ProfileChoice(string Label, EngineProfile? Profile, string Description);
 
 /// <summary>A sound playing now (one row of the Active sounds list).</summary>
 public sealed partial class ActiveSoundItem : ObservableObject
@@ -145,6 +149,9 @@ public sealed partial class PreviewViewModel : ObservableObject, IDisposable
             new ListenerPreset("flat", "Flat mix", "Every sound centred at full level: hear the material without distance or panning."),
         };
         _selectedPreset = Presets.FirstOrDefault(p => p.Id == settings.ListenerPreset) ?? Presets[0];
+        Profiles = new[] { new ProfileChoice("Auto (from game)", null, "Uses the profile of the active game's folder: garrysmod → Garry's Mod, portal2/csgo/left4dead → engine source, anything else → Source 2013.") }
+            .Concat(EngineProfile.All.Select(p => new ProfileChoice(p.Name, p, p.Evidence))).ToList();
+        _selectedProfile = Profiles.FirstOrDefault(c => c.Profile?.Id == settings.EngineProfile) ?? Profiles[0];
         _distance = settings.ListenerDistance;
         _onlyPosition = Math.Clamp(settings.ListenerPosition, 0, 7);
         _masterVolume = settings.MasterVolume;
@@ -157,6 +164,59 @@ public sealed partial class PreviewViewModel : ObservableObject, IDisposable
     public IReadOnlyList<ListenerPreset> Presets { get; }
 
     public IReadOnlyList<int> PositionChoices { get; } = Enumerable.Range(0, 8).ToList();
+
+    public IReadOnlyList<ProfileChoice> Profiles { get; }
+
+    [ObservableProperty]
+    private ProfileChoice _selectedProfile;
+
+    // Listener place in the map: only Garry's Mod sounds can be given as a world point (origin, ambientoriginoverride).
+    [ObservableProperty]
+    private double _listenerX;
+
+    [ObservableProperty]
+    private double _listenerY;
+
+    [ObservableProperty]
+    private double _listenerZ;
+
+    [ObservableProperty]
+    private double _listenerYaw;
+
+    /// <summary>The engine branch the validator, the editor and the simulation follow.</summary>
+    public EngineProfile ActiveProfile => SelectedProfile.Profile
+        ?? (_main.Game.Active is { } game ? EngineProfile.ForGameFolder(Path.GetFileName(game.ModDirectory)) : EngineProfile.EngineSource);
+
+    public string ProfileInfo => (ActiveProfile.Verified ? "verified · " : "not verified · ") + ActiveProfile.Name;
+
+    public bool ShowListenerOrigin => ActiveProfile.OriginKey;
+
+    /// <summary>The game or the choice changed: everything that depends on the profile follows.</summary>
+    public void OnProfileChanged()
+    {
+        OnPropertyChanged(nameof(ActiveProfile));
+        OnPropertyChanged(nameof(ProfileInfo));
+        OnPropertyChanged(nameof(ShowListenerOrigin));
+    }
+
+    partial void OnSelectedProfileChanged(ProfileChoice value)
+    {
+        _main.Settings.EngineProfile = value.Profile?.Id;
+        OnProfileChanged();
+        _main.OnProfileChanged();
+        if (IsPlaying)
+        {
+            _ = StartAsync(_main.Library.Find(PlayingName), restart: false, fresh: true);
+        }
+    }
+
+    partial void OnListenerXChanged(double value) => RestartIfPlaying();
+
+    partial void OnListenerYChanged(double value) => RestartIfPlaying();
+
+    partial void OnListenerZChanged(double value) => RestartIfPlaying();
+
+    partial void OnListenerYawChanged(double value) => RestartIfPlaying();
 
     /// <summary>The distance in other units, and what the console command's radius would be.</summary>
     public string DistanceInfo => Describe.DistanceUnits(Distance, SelectedPreset.Id == "console");
@@ -175,14 +235,14 @@ public sealed partial class PreviewViewModel : ObservableObject, IDisposable
 
     public PreviewControls CurrentControls => _audio.Engine?.Controls ?? PreviewControls.Empty;
 
-    public ListenerSetup BuildListener() => SelectedPreset.Id switch
+    public ListenerSetup BuildListener() => (SelectedPreset.Id switch
     {
         "all" => ListenerSetup.AllPositions(Distance),
         "only" => ListenerSetup.OnlyPosition(OnlyPosition, Distance),
         "none" => ListenerSetup.NoPositions(),
         "flat" => ListenerSetup.Flat(),
         _ => ListenerSetup.ConsoleCommand(Distance / Math.Sqrt(2)),
-    };
+    }).At(new System.Numerics.Vector3((float)ListenerX, (float)ListenerY, (float)ListenerZ), ListenerYaw);
 
     partial void OnSelectedPresetChanged(ListenerPreset value)
     {
@@ -349,6 +409,7 @@ public sealed partial class PreviewViewModel : ObservableObject, IDisposable
         }
 
         engine.SetPitchScale(PitchScale);
+        engine.Profile = ActiveProfile;
         if (fresh)
         {
             engine.Restart(program, listener);
@@ -363,7 +424,7 @@ public sealed partial class PreviewViewModel : ObservableObject, IDisposable
         IsPaused = false;
         PlayingName = soundscape.Name;
         int missing = loaded.Count(r => !r.Ok);
-        Status = $"Playing {soundscape.Name} · {listener.Name}" + (missing > 0 ? $" · {missing} file(s) could not be loaded (see log)" : string.Empty);
+        Status = $"Playing {soundscape.Name} · {listener.Name} · {ActiveProfile.Name}" + (missing > 0 ? $" · {missing} file(s) could not be loaded (see log)" : string.Empty);
         _timer.Start();
     }
 

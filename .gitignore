@@ -31,6 +31,8 @@ coverage*.xml
 *.DotSettings.user
 *.swp
 *~
+*.rar
+*.zip
 
 # Logs, dumps and temporary files
 *.log

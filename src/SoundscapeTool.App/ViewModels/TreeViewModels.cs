@@ -123,6 +123,34 @@ public sealed partial class RuleViewModel : ObservableObject
     [ObservableProperty]
     private double _level;
 
+    /// <summary>False when the rule filter hides this row (the rule itself is untouched).</summary>
+    [ObservableProperty]
+    private bool _isShown = true;
+
+    /// <summary>"2 errors · 1 warning" from the Problems panel, empty when the rule has none.</summary>
+    [ObservableProperty]
+    private string _problemText = string.Empty;
+
+    [ObservableProperty]
+    private IBrush? _problemBrush;
+
+    /// <summary>The worst problem of this rule, or null.</summary>
+    public SoundscapeTool.Core.Validation.Severity? WorstProblem { get; set; }
+
+    /// <summary>A wave of this rule is missing in the active game.</summary>
+    public bool HasMissingWave { get; set; }
+
+    public bool HasProblem => ProblemText.Length > 0;
+
+    partial void OnProblemTextChanged(string value) => OnPropertyChanged(nameof(HasProblem));
+
+    /// <summary>How many waves the rule can play (1 for a loop with a wave, the rndwave count for a random rule).</summary>
+    public string WaveCountText => Rule switch
+    {
+        RandomRule r => r.WaveEntries.Count == 1 ? "1 wave" : $"{r.WaveEntries.Count} waves",
+        _ => string.Empty,
+    };
+
     public RuleViewModel(SoundscapeRule rule, int index, PreviewViewModel preview)
     {
         Rule = rule;
@@ -192,6 +220,7 @@ public sealed partial class RuleViewModel : ObservableObject
     {
         OnPropertyChanged(nameof(Title));
         OnPropertyChanged(nameof(Summary));
+        OnPropertyChanged(nameof(WaveCountText));
     }
 
     public static string TitleOf(SoundscapeRule rule) => rule switch

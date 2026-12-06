@@ -84,6 +84,8 @@ public partial class MainWindow : Window, IDialogs
         AddHandler(DragDrop.DropEvent, OnDrop);
         LeftTabs.SelectionChanged += OnLeftTabChanged;
         WaveView.ViewportChanged += UpdateWaveScroll;
+        // Tunnel, so the editor's own Ctrl+Z/Ctrl+Y win over the window's document undo while the audio editor is open.
+        AddHandler(KeyDownEvent, OnAudioEditorKeyDown, RoutingStrategies.Tunnel);
         Closing += OnClosing;
     }
 
@@ -222,7 +224,7 @@ public partial class MainWindow : Window, IDialogs
             vm.Settings.LeftPanelWidth = BodyGrid.ColumnDefinitions[0].ActualWidth;
         }
 
-        if (vm.ShowRight)
+        if (vm.ShowRight && !_inAudioEditorSession)
         {
             vm.Settings.RightPanelWidth = BodyGrid.ColumnDefinitions[4].ActualWidth;
         }
@@ -316,6 +318,23 @@ public partial class MainWindow : Window, IDialogs
         if (LeftTabs.SelectedIndex == AudioEditorTab)
         {
             _inAudioEditorSession = true;
+
+            // Capture the live widths before collapsing: Settings may be stale (e.g. loaded at startup) if the user
+            // dragged a splitter this session without yet closing the window or hiding the panel, and restoring from
+            // a stale Settings value on exit would silently undo that resize.
+            if (Vm is { } vm)
+            {
+                if (columns[0].Width.Value >= 1)
+                {
+                    vm.Settings.LeftPanelWidth = columns[0].Width.Value;
+                }
+
+                if (columns[4].Width.Value >= 1)
+                {
+                    vm.Settings.RightPanelWidth = columns[4].Width.Value;
+                }
+            }
+
             columns[0].Width = new GridLength(1, GridUnitType.Star);
             columns[1].Width = new GridLength(0);
             columns[2].Width = new GridLength(0);
@@ -340,6 +359,74 @@ public partial class MainWindow : Window, IDialogs
     private void OnWaveZoomSelection(object? sender, RoutedEventArgs e) => WaveView.ZoomToSelection();
 
     private void OnWaveScroll(object? sender, Avalonia.Controls.Primitives.ScrollEventArgs e) => WaveView.ScrollTo(e.NewValue);
+
+    private void OnSegmentDoubleTapped(object? sender, TappedEventArgs e)
+    {
+        if (e.Source is Visual v && v.FindAncestorOfType<TextBox>(includeSelf: true) is null && Vm?.AudioEditor.SelectedSegment is { } segment)
+        {
+            Vm.AudioEditor.RevealSegmentCommand.Execute(segment);
+        }
+    }
+
+    /// <summary>Audio editor shortcuts. Typing in a text box keeps its own keys (Ctrl+Z, Delete, Home…).</summary>
+    private void OnAudioEditorKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (!_inAudioEditorSession || Vm?.AudioEditor is not { HasClip: true } ed
+            || (e.Source is Visual v && (v.FindAncestorOfType<TextBox>(includeSelf: true) is not null || v.FindAncestorOfType<AutoCompleteBox>(includeSelf: true) is not null)))
+        {
+            return;
+        }
+
+        if (e.Key == Key.Space && e.Source is Visual s && s.FindAncestorOfType<Button>(includeSelf: true) is not null)
+        {
+            return; // keyboard users still press a focused button with Space
+        }
+
+        bool ctrl = e.KeyModifiers.HasFlag(KeyModifiers.Control);
+        bool shift = e.KeyModifiers.HasFlag(KeyModifiers.Shift);
+        System.Windows.Input.ICommand? command = (ctrl, shift, e.Key) switch
+        {
+            (true, false, Key.Z) => ed.UndoCommand,
+            (true, false, Key.Y) or (true, true, Key.Z) => ed.RedoCommand,
+            (true, false, Key.X) => ed.CutCommand,
+            (true, false, Key.C) => ed.CopyCommand,
+            (true, false, Key.V) => ed.PasteCommand,
+            (false, false, Key.Delete) => ed.DeleteCommand,
+            (true, false, Key.T) => ed.TrimCommand,
+            (true, false, Key.I) => ed.SplitCommand,
+            (true, false, Key.L) => ed.SilenceSelectionCommand,
+            (true, false, Key.B) => ed.AddAsSoundCommand,
+            (true, true, Key.B) => ed.AddAsLoopCommand,
+            (false, false, Key.Space) => ed.PlayStopCommand,
+            (false, false, Key.Home) => ed.SkipToStartCommand,
+            (false, false, Key.End) => ed.SkipToEndCommand,
+            _ => null,
+        };
+
+        Action? view = (ctrl, shift, e.Key) switch
+        {
+            (true, false, Key.D1) => WaveView.ZoomIn,
+            (true, false, Key.D3) => WaveView.ZoomOut,
+            (true, false, Key.F) => WaveView.ZoomFit,
+            (true, false, Key.E) => WaveView.ZoomToSelection,
+            _ => null,
+        };
+
+        if (command is not null)
+        {
+            if (command.CanExecute(null))
+            {
+                command.Execute(null);
+            }
+
+            e.Handled = true; // even when disabled, so the window's document undo/redo never fires from here
+        }
+        else if (view is not null)
+        {
+            view();
+            e.Handled = true;
+        }
+    }
 
     private void UpdateWaveScroll()
     {

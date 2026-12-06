@@ -66,6 +66,8 @@ public sealed class WaveformControl : Control
             {
                 _editor.ViewChanged -= OnViewChanged;
                 _editor.ClipLoaded -= OnClipLoaded;
+                _editor.ClipEdited -= OnClipEdited;
+                _editor.RevealSelectionRequested -= ZoomToSelection;
             }
 
             _editor = value;
@@ -73,9 +75,14 @@ public sealed class WaveformControl : Control
             {
                 _editor.ViewChanged += OnViewChanged;
                 _editor.ClipLoaded += OnClipLoaded;
+                _editor.ClipEdited += OnClipEdited;
+                _editor.RevealSelectionRequested += ZoomToSelection;
             }
         }
     }
+
+    /// <summary>Vertical (amplitude) zoom: 1 shows full scale; larger values magnify quiet audio. Shift + wheel changes it.</summary>
+    public double AmplitudeZoom { get; private set; } = 1;
 
     public void ZoomIn() => Zoom(Bounds.Width / 2, 0.5);
 
@@ -84,6 +91,7 @@ public sealed class WaveformControl : Control
     public void ZoomFit()
     {
         Viewport.FitAll();
+        AmplitudeZoom = 1;
         Changed();
     }
 
@@ -117,14 +125,27 @@ public sealed class WaveformControl : Control
     private void OnClipLoaded()
     {
         Viewport.SetTotal(_editor?.Clip?.FrameCount ?? 0);
+        AmplitudeZoom = 1;
+        Changed();
+    }
+
+    /// <summary>An edit changed the sound's length: keep the zoom where possible.</summary>
+    private void OnClipEdited()
+    {
+        Viewport.UpdateTotal(_editor?.Clip?.FrameCount ?? 0);
         Changed();
     }
 
     private void OnViewChanged()
     {
-        if (_editor is { Playhead: >= 0 } e && _drag == DragMode.None && Viewport.Reveal(e.Playhead))
+        if (_editor is { } e && _drag == DragMode.None)
         {
-            ViewportChanged?.Invoke();
+            // While playing, follow the playhead; otherwise follow the cursor (e.g. Skip to start/end).
+            double target = e.Playhead >= 0 ? e.Playhead : e.Cursor;
+            if (Viewport.Reveal(target))
+            {
+                ViewportChanged?.Invoke();
+            }
         }
 
         InvalidateVisual();
@@ -151,6 +172,11 @@ public sealed class WaveformControl : Control
         if (e.KeyModifiers.HasFlag(KeyModifiers.Control))
         {
             Zoom(e.GetPosition(this).X, delta > 0 ? 0.75 : 1 / 0.75);
+        }
+        else if (e.KeyModifiers.HasFlag(KeyModifiers.Shift))
+        {
+            AmplitudeZoom = Math.Clamp(AmplitudeZoom * (delta > 0 ? 1.25 : 0.8), 1, 64);
+            InvalidateVisual();
         }
         else
         {
@@ -309,7 +335,7 @@ public sealed class WaveformControl : Control
         for (int c = 0; c < channels; c++)
         {
             double mid = top + (laneHeight * (c + 0.5));
-            double half = laneHeight * 0.46;
+            double half = laneHeight * 0.46 * AmplitudeZoom;
             context.DrawLine(Center, new Point(0, mid), new Point(w, mid));
             peaks.Fill(c, vp.StartFrame, vp.FramesPerPixel, min, max, columns);
             for (int x = 0; x < columns; x++)
@@ -319,8 +345,9 @@ public sealed class WaveformControl : Control
                     break;
                 }
 
-                double y1 = mid - (Math.Clamp(max[x], -1, 1) * half);
-                double y2 = mid - (Math.Clamp(min[x], -1, 1) * half);
+                double limit = 1 / AmplitudeZoom; // magnified peaks stop at the lane edge instead of spilling into the next lane
+                double y1 = mid - (Math.Clamp(max[x], -limit, limit) * half);
+                double y2 = mid - (Math.Clamp(min[x], -limit, limit) * half);
                 if (y2 - y1 < 1)
                 {
                     y2 = y1 + 1;

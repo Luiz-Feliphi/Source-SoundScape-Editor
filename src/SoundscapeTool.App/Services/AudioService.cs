@@ -115,8 +115,9 @@ public sealed class AudioService : IDisposable
         return result;
     }
 
-    /// <summary>Plays an in-memory clip (the audio editor's selection) like <see cref="PlayFile"/>; a clip with a loop point repeats.</summary>
-    public bool PlayClip(AudioClip clip)
+    /// <summary>Plays an in-memory clip (the audio editor's selection) like <see cref="PlayFile"/>; a clip with a loop point repeats.
+    /// <paramref name="pitch"/> is the engine's percentage: 50 plays at half speed (and an octave lower), like a slowed tape.</summary>
+    public bool PlayClip(AudioClip clip, double pitch = 100)
     {
         if (!EnsureOpen())
         {
@@ -125,7 +126,7 @@ public sealed class AudioService : IDisposable
 
         StopFile();
         var (l, r) = EngineSpatializer.Compute(1.0, 0, 0, 0, fromPlayer: true, omni: false);
-        _fileVoice = _output!.Mixer.Play(clip, l, r, 100, tag: "file");
+        _fileVoice = _output!.Mixer.Play(clip, l, r, pitch, tag: "file");
         _output.Start();
         return true;
     }

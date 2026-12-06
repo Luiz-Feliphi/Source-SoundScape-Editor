@@ -26,10 +26,17 @@ public static class Keys
     public const string PositionOverride = "positionoverride";
     public const string AmbientPositionOverride = "ambientpositionoverride";
 
-    public static readonly IReadOnlySet<string> SoundscapeLevel = Set(Dsp, DspPlayer, PlayLooping, PlayRandom, PlaySoundscape, SoundMixer, DspVolume);
-    public static readonly IReadOnlySet<string> Looping = Set(Volume, Pitch, Wave, Position, Attenuation, SoundLevel, SuppressOnRestore);
-    public static readonly IReadOnlySet<string> Random = Set(Volume, Pitch, Attenuation, SoundLevel, Time, RndWave, Position, SuppressOnRestore);
-    public static readonly IReadOnlySet<string> Nested = Set(Volume, Position, PositionOverride, AmbientPositionOverride, Name, SoundLevel);
+    // Garry's Mod only (see EngineProfile.GarrysMod).
+    public const string FadeTime = "fadetime";
+    public const string Origin = "origin";
+    public const string Radius = "radius";
+    public const string AmbientOriginOverride = "ambientoriginoverride";
+
+    // Every key some supported engine reads in that place; EngineProfile says which engine reads which.
+    public static readonly IReadOnlySet<string> SoundscapeLevel = Set(Dsp, DspPlayer, PlayLooping, PlayRandom, PlaySoundscape, SoundMixer, DspVolume, FadeTime);
+    public static readonly IReadOnlySet<string> Looping = Set(Volume, Pitch, Wave, Position, Attenuation, SoundLevel, SuppressOnRestore, Origin, Radius);
+    public static readonly IReadOnlySet<string> Random = Set(Volume, Pitch, Attenuation, SoundLevel, Time, RndWave, Position, SuppressOnRestore, Origin);
+    public static readonly IReadOnlySet<string> Nested = Set(Volume, Position, PositionOverride, AmbientPositionOverride, Name, SoundLevel, AmbientOriginOverride);
 
     private static HashSet<string> Set(params string[] keys) => new(keys, StringComparer.OrdinalIgnoreCase);
 }

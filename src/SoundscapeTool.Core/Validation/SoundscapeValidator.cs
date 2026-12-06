@@ -13,11 +13,12 @@ public static class SoundscapeValidator
     /// <summary>The engine stops following <c>playsoundscape</c> after this many levels (<c>MAX_SOUNDSCAPE_RECURSION</c>).</summary>
     public const int MaxRecursion = 8;
 
-    public static IReadOnlyList<SoundscapeDiagnostic> Validate(SoundscapeScript script, SoundscapeLibrary? library = null)
+    /// <param name="profile">The engine the file is for; keys another engine reads are reported. Defaults to the engine source.</param>
+    public static IReadOnlyList<SoundscapeDiagnostic> Validate(SoundscapeScript script, SoundscapeLibrary? library = null, EngineProfile? profile = null)
     {
         library ??= new SoundscapeLibrary(new[] { script });
         var results = new List<SoundscapeDiagnostic>();
-        var ctx = new Context(script, library, results);
+        var ctx = new Context(script, library, results, profile ?? EngineProfile.EngineSource);
 
         foreach (var kv in script.Document.Diagnostics)
         {
@@ -39,10 +40,24 @@ public static class SoundscapeValidator
     public static IReadOnlyList<SoundscapeDiagnostic> ValidateAll(SoundscapeLibrary library) =>
         library.Scripts.SelectMany(s => Validate(s, library)).ToList();
 
-    private sealed record Context(SoundscapeScript Script, SoundscapeLibrary Library, List<SoundscapeDiagnostic> Results)
+    private sealed record Context(SoundscapeScript Script, SoundscapeLibrary Library, List<SoundscapeDiagnostic> Results, EngineProfile Profile)
     {
         public void Add(Severity severity, string code, string message, Soundscape? soundscape, KvNode? node) =>
             Results.Add(new SoundscapeDiagnostic(severity, code, message, Script, soundscape, node));
+
+        /// <summary>Reports a key some engine reads here but the chosen one does not; returns true when it was reported.</summary>
+        public bool NotRead(KeyScope scope, string where, Soundscape s, KvNode key)
+        {
+            if (Profile.Reads(scope, key.Key))
+            {
+                return false;
+            }
+
+            var readers = EngineProfile.All.Where(p => p.Reads(scope, key.Key)).Select(p => p.Name);
+            Add(Severity.Warning, Codes.NotReadByEngine,
+                $"\"{key.Key}\" in {where} is read by {string.Join(" and ", readers)}, not by {Profile.Name}; there it is ignored.", s, key);
+            return true;
+        }
     }
 
     private static void CheckDuplicateNames(Context ctx)
@@ -120,6 +135,18 @@ public static class SoundscapeValidator
                 ctx.Add(Severity.Warning, Codes.UnknownKey,
                     $"The engine does not know \"{child.Key}\" in a soundscape and ignores it.", s, child);
             }
+            else if (ctx.NotRead(KeyScope.Soundscape, "a soundscape", s, child))
+            {
+                // reported
+            }
+            else if (child.KeyIs(Keys.FadeTime))
+            {
+                if (!(EngineNumbers.Atof(child.Value) > 0))
+                {
+                    ctx.Add(Severity.Warning, Codes.FadeTime,
+                        "fadetime must be more than 0 seconds; otherwise the game keeps soundscape_fadetime (3 s by default).", s, child);
+                }
+            }
             else if (child.KeyIs(Keys.Dsp) || child.KeyIs(Keys.DspPlayer))
             {
                 CheckInteger(ctx, s, child, child.Key);
@@ -177,6 +204,24 @@ public static class SoundscapeValidator
             ctx.Add(Severity.Warning, Codes.UnknownKey,
                 $"The engine does not know \"{entry.Key}\" in {rule.Key} and ignores it.", s, entry);
         }
+
+        var scope = rule.Kind switch { RuleKind.Looping => KeyScope.Looping, RuleKind.Random => KeyScope.Random, _ => KeyScope.Nested };
+        foreach (var entry in rule.Node.Children.Where(c => c.Kind != KvNodeKind.Stray && rule.KnownKeys.Contains(c.Key)))
+        {
+            if (!ctx.NotRead(scope, rule.Key, s, entry) && entry.IsPair &&
+                (entry.KeyIs(Keys.Origin) || entry.KeyIs(Keys.AmbientOriginOverride)) && !IsOrigin(entry.Value))
+            {
+                ctx.Add(Severity.Warning, Codes.OriginFormat,
+                    $"{entry.Key} is a point \"x, y, z\" (three numbers separated by commas); missing numbers count as 0.", s, entry);
+            }
+        }
+    }
+
+    /// <summary>The game splits the text at commas and reads up to three numbers (strtok + atof).</summary>
+    private static bool IsOrigin(string? text)
+    {
+        var parts = (text ?? string.Empty).Split(',');
+        return parts.Length == 3 && parts.All(p => double.TryParse(p.Trim(), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out _));
     }
 
     private static void CheckLooping(Context ctx, Soundscape s, LoopingRule loop)
@@ -211,7 +256,7 @@ public static class SoundscapeValidator
             }
         }
 
-        CheckSoundRule(ctx, s, loop, allowRandomPosition: false);
+        CheckSoundRule(ctx, s, loop, allowRandomPosition: ctx.Profile.LoopRandomPosition);
     }
 
     private static void CheckRandom(Context ctx, Soundscape s, RandomRule random)
@@ -341,7 +386,7 @@ public static class SoundscapeValidator
     private static void CheckEmitBounds(Context ctx, Soundscape s, SoundRule rule)
     {
         var levelNode = rule.Node.Children.LastOrDefault(c => c.IsPair && (c.KeyIs(Keys.SoundLevel) || c.KeyIs(Keys.Attenuation)));
-        if (rule.Position is null)
+        if (rule.Position is null && !(ctx.Profile.OriginKey && rule.Get(Keys.Origin) is not null))
         {
             bool givenPosition = ctx.Library.FindNesters(s.Name)
                 .Any(n => n.Rule.PositionOverride is not null || n.Rule.AmbientPositionOverride is not null);

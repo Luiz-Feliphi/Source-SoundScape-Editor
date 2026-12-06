@@ -28,6 +28,26 @@ public sealed class ListenerSetup
 
     public IReadOnlyList<PositionSlot> Slots { get; }
 
+    /// <summary>Where the listener stands in the map, for sounds given as a world point (<c>origin</c>, <c>ambientoriginoverride</c>).</summary>
+    public System.Numerics.Vector3 Origin { get; private init; }
+
+    /// <summary>Which way the listener faces, in degrees (Source yaw: 0 = +X, 90 = +Y).</summary>
+    public double Yaw { get; private init; }
+
+    /// <summary>The same setup with the listener at another place in the map.</summary>
+    public ListenerSetup At(System.Numerics.Vector3 origin, double yaw) =>
+        new(Name, Slots.ToArray(), Spatialize) { Origin = origin, Yaw = yaw };
+
+    /// <summary>Distance and direction of a world point from the listener (Source axes: X forward at yaw 0, Y left, Z up).</summary>
+    public PositionSlot Place(System.Numerics.Vector3 point)
+    {
+        var d = point - Origin;
+        double yaw = Yaw * Math.PI / 180;
+        double forward = (d.X * Math.Cos(yaw)) + (d.Y * Math.Sin(yaw));
+        double right = (d.X * Math.Sin(yaw)) - (d.Y * Math.Cos(yaw));
+        return new PositionSlot(true, d.Length(), Math.Atan2(right, forward) * 180 / Math.PI);
+    }
+
     /// <summary>
     /// When false, positioned sounds are played like ambient ones (no distance or direction).
     /// Availability of positions still applies.

@@ -88,6 +88,43 @@ separados no preview; na engine, `S_AlterChannel` afeta só o primeiro encontrad
    `FCVAR_CHEAT` (exigem `sv_cheats 1`). O canal de envio de comandos ao jogo (ex.: `-hijack`, RCON) é avaliado na Fase 2,
    ainda **não** comprovado.
 
+## 4. Perfis de engine (`EngineProfile`) **[B: client.dll lido; testes em `EngineProfileTests`]**
+
+O código vazado de 2013 não é o que todo jogo roda. As listas de chaves abaixo foram lidas das tabelas de strings
+que cada `client.dll` compara em `C_SoundscapeSystem` (objdump + pefile, x64). O perfil é escolhido pela pasta do
+jogo ativo (`garrysmod` → Garry's Mod; `portal2`/`csgo`/`left4dead*`/`swarm` → engine source; resto → Source 2013),
+ou à mão no preview ("Engine"). Validador, editor e simulação seguem o mesmo perfil.
+
+| Escopo | TF2 x64 (`Source2013`) | Garry's Mod x64 (`GarrysMod`) |
+|---|---|---|
+| soundscape | dsp, dsp_player, dsp_volume, playlooping/random/soundscape (0x180224680) | + **fadetime** (0x1801fd320) |
+| playlooping | volume, pitch, wave, position, attenuation, soundlevel, suppress_on_restore (0x180223810) | + **origin**, **radius**, `position "random"` (0x1801fbd00) |
+| playrandom | + time, rndwave, position random (0x180223c10) | + **origin** (0x1801fc350) |
+| playsoundscape | volume, position, positionoverride, ambientpositionoverride, name, soundlevel (0x1802240d0) | + **ambientoriginoverride** (0x1801fc9f0) |
+
+- **Nenhum dos dois lê `soundmixer` nem `dsp_spatial`.** `soundmixer` só existe no código nillerusr (perfil
+  `engine-source`, **não verificado** em binário: Portal 2/CS:GO não estão instalados).
+- `positionoverride`, `ambientpositionoverride` e `ambientoriginoverride` são chaves de **playsoundscape**, não do
+  soundscape.
+- **fadetime (GMod)**: só no soundscape raiz; se `atof > 0`, os loops adicionados *depois* da chave entram com
+  taxa `1/fadetime`. Os loops antigos saem com a taxa de `soundscape_fadetime` (3 s se ≤ 0). É transição de
+  soundscape, não fade do arquivo de áudio.
+- **fadetime (Portal 2, perfil `engine-source`)**: segundo a wiki da Valve (testado lá em Portal 2), não em binário.
+  Mesma regra de 0 → `soundscape_fadetime` → 3 s; o preview usa fade linear a `1/fadetime`. Em jogos sem a chave
+  (TF2, CS:S) um `volume` acima de 1 alonga o fade-out (a aproximação linear leva mais tempo até 0).
+- **Curva do fade (GMod, 0x1801fdc90)**: `t += frametime·taxa`; volume = `início + (alvo − início)·f`, com
+  `f = sin(t·π/2)` subindo e `1 − cos(t·π/2)` descendo; em `t ≥ 1` vira o alvo. As funções sin/cos foram
+  confirmadas chamando-as na própria DLL. TF2 usa a aproximação linear do código 2013 (inferido: nenhuma curva no
+  update do TF2).
+- **origin / ambientoriginoverride (GMod)**: `"x,y,z"` lido com strtok em vírgulas (vazios pulados), até 3 `atof`,
+  faltantes = 0. Precedência no loop: `position random` → origin próprio ou origem ambiente → ambiente → índice.
+  No random, `ambientoriginoverride` cancela `position random`. A origem ambiente substitui a herdada.
+- No preview, pontos do mapa são colocados relativos a um ouvinte com posição e yaw editáveis ("Listener at").
+
+**Não simulado / não verificado:** a curva de volume por distância de `radius` (GMod força soundlevel 0 e calcula
+um ganho próprio; como ele entra no emit não foi confirmado: o preview avisa e toca com soundlevel 0); comportamento
+de Portal 2, CS:GO e L4D; preview executado pela engine real (ver modo 3, ainda não comprovado).
+
 ## Audio editor (loop points)
 
 The **Audio editor** tab cuts a long recording into separate sounds and saves them under the game's `sound/` folder.

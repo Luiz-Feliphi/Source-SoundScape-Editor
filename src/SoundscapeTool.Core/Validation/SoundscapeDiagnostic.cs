@@ -56,4 +56,7 @@ public static class Codes
     public const string EmitBounds = "SS025";
     public const string CompatibilitySoundLevel = "SS026";
     public const string AmbientIgnoresSoundLevel = "SS027";
+    public const string NotReadByEngine = "SS028";
+    public const string OriginFormat = "SS029";
+    public const string FadeTime = "SS030";
 }

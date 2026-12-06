@@ -13,17 +13,29 @@ namespace SoundscapeTool.App.ViewModels;
 public sealed record NumberSpec(double Lower, double Upper, double Step, double Default);
 
 /// <summary>A titled set of fields in the properties panel.</summary>
-public sealed class FieldGroup
+public sealed partial class FieldGroup : ObservableObject
 {
-    public FieldGroup(string title, IEnumerable<FieldViewModel> fields)
+    private readonly Action<FieldGroup>? _copy;
+
+    [ObservableProperty]
+    private bool _isExpanded = true;
+
+    public FieldGroup(string title, IEnumerable<FieldViewModel> fields, Action<FieldGroup>? copy = null)
     {
         Title = title;
         Fields = new ObservableCollection<FieldViewModel>(fields);
+        _copy = copy;
     }
 
     public string Title { get; }
 
     public ObservableCollection<FieldViewModel> Fields { get; }
+
+    /// <summary>Only rule properties can be copied (a soundscape's own keys are not rule properties).</summary>
+    public bool CanCopy => _copy is not null;
+
+    [RelayCommand]
+    private void Copy() => _copy?.Invoke(this);
 }
 
 public enum FieldKind
@@ -295,6 +307,14 @@ public sealed partial class FieldViewModel : ObservableObject
         Refresh();
     }
 
+    /// <summary>Set by the panel for rule fields: copies this one value for Paste properties.</summary>
+    public Action<FieldViewModel>? CopyRequested { get; set; }
+
+    public bool CanCopy => CopyRequested is not null && Kind != FieldKind.Wave;
+
+    [RelayCommand]
+    private void CopyValue() => CopyRequested?.Invoke(this);
+
     /// <summary>Sets the value from outside (drag and drop, asset browser).</summary>
     public void Assign(string value) => Text = value;
 }
@@ -453,6 +473,11 @@ public sealed partial class EditorViewModel : ObservableObject
 
     public bool HasUnknown => Unknown.Count > 0;
 
+    /// <summary>A soundscape's own unknown entries (a rule shows its own under Advanced).</summary>
+    public bool HasUnknownSoundscapeEntries => Rule is null && HasUnknown;
+
+    public string WavesTitle => Waves.Count == 1 ? "Waves · 1 entry" : $"Waves · {Waves.Count} entries";
+
     public FieldViewModel? WaveField => Fields.FirstOrDefault(f => f.IsWave);
 
     public static EditorViewModel ForSoundscape(MainViewModel main, Soundscape soundscape)
@@ -464,10 +489,21 @@ public sealed partial class EditorViewModel : ObservableObject
         var s = soundscape;
         e.Add(new FieldViewModel("name", "Name", "Referenced by env_soundscape entities and by playsoundscape.",
             () => s.Name, v => main.Edit("Rename soundscape", () => s.Name = string.IsNullOrEmpty(v) ? s.Name : v, "rename"), v => Describe.Name(main, s, v)));
+        if (e.Shows(KeyScope.Soundscape, Keys.FadeTime))
+        {
+            e.Add(e.Scalar(Keys.FadeTime, "Fade time", "Seconds over which this soundscape fades in (top-level soundscape only; Garry's Mod and Portal 2-era branches, not TF2 or CS:S). " +
+                    "0 is ignored: soundscape_fadetime is used, and 3 s if that is 0 too; use a value near 0 for an almost instant start. Not a fade of the audio file.",
+                v => v is null ? "Not set: soundscape_fadetime (3 s)." : EngineNumbers.Atof(v) > 0 ? $"Loops after this key fade in over {EngineNumbers.Format(EngineNumbers.Atof(v))} s." : "0 or less: ignored, soundscape_fadetime is used."));
+        }
+
         e.Add(e.Scalar(Keys.Dsp, "DSP", "Room effect preset applied while this soundscape is active (dsp_presets.txt).", Describe.Dsp, Describe.DspPresets));
         e.Add(e.Scalar(Keys.DspPlayer, "DSP (player)", "DSP preset for sounds made by the player.", Describe.Dsp, Describe.DspPresets));
         e.Add(e.Scalar(Keys.DspVolume, "DSP volume", "Sets the dsp_volume convar while active.", v => v is null ? "Not set: dsp_volume is reverted to its default." : $"dsp_volume {EngineNumbers.Format(EngineNumbers.Atof(v))}"));
-        e.Add(e.Scalar(Keys.SoundMixer, "Sound mixer", "Name of a sound mixer from soundmixers.txt (sets snd_soundmixer). Not simulated.", v => v is null ? "Not set: snd_soundmixer is reverted." : "snd_soundmixer " + v));
+        if (e.Shows(KeyScope.Soundscape, Keys.SoundMixer))
+        {
+            e.Add(e.Scalar(Keys.SoundMixer, "Sound mixer", "Name of a sound mixer from soundmixers.txt (sets snd_soundmixer). Read only by the engine-source code; TF2 and Garry's Mod ignore it. The mix itself is not simulated.",
+                v => v is null ? "Not set: snd_soundmixer is reverted." : "snd_soundmixer " + v));
+        }
         e.LoadUnknown(soundscape.UnknownEntries);
         e.LoadUsedBy();
         return e;
@@ -486,15 +522,21 @@ public sealed partial class EditorViewModel : ObservableObject
                     () => loop.Wave, v => main.Edit("Change wave", () => loop.Wave = v, $"wave@{loop.Node.GetHashCode()}"), Describe.Wave, kind: FieldKind.Wave));
                 e.Add(e.Scalar(Keys.Volume, "Volume", "0–1, or a range \"min,max\" drawn once when the loop starts.", v => Describe.Volume(v, "loop")));
                 e.Add(e.Scalar(Keys.Pitch, "Pitch", "Percent; 100 plays the file as recorded. A range is drawn once and truncated to an integer.", v => Describe.Pitch(v, 100)));
-                AddPositionalFields(e, rule, allowRandom: false);
+                AddPositionalFields(e, rule, allowRandom: main.Preview.ActiveProfile.LoopRandomPosition);
+                if (e.Shows(KeyScope.Looping, Keys.Radius))
+                {
+                    e.Add(e.Scalar(Keys.Radius, "Radius (not simulated)", "Garry's Mod only: above 0 the soundlevel becomes 0 and the game scales the volume by distance itself. The preview plays it with soundlevel 0 but does not simulate that curve.",
+                        v => v is null ? "Not set." : EngineNumbers.Atof(v) > 0 ? $"Radius {EngineNumbers.Format(EngineNumbers.Atof(v))} units: soundlevel forced to 0." : "0 or less: no effect."));
+                }
+
                 break;
             case RandomRule random:
                 e.KindLabel = "PLAYRANDOM";
                 e.KindBrush = Palette.Random;
                 e.Help = "Plays one wave picked at random from the list, again and again. The first shot comes after half a wait.";
-                e.Add(e.Scalar(Keys.Time, "Time", "Seconds between shots, measured from the start of each shot. A range draws a new wait every time.", Describe.Time));
                 e.Add(e.Scalar(Keys.Volume, "Volume", "Drawn for every shot. Without a volume the engine plays nothing.", v => Describe.Volume(v, "random")));
                 e.Add(e.Scalar(Keys.Pitch, "Pitch", "Drawn for every shot. Without a pitch the engine refuses to play (pitch 0).", v => Describe.Pitch(v, 0)));
+                e.Add(e.Scalar(Keys.Time, "Time", "Seconds between shots, measured from the start of each shot. A range draws a new wait every time.", Describe.Time));
                 AddPositionalFields(e, rule, allowRandom: true);
                 e.LoadWaves(random);
                 break;
@@ -509,6 +551,12 @@ public sealed partial class EditorViewModel : ObservableObject
                 e.Add(e.Scalar(Keys.Position, "Position offset", "Added to every position used by the nested soundscape.", v => v is null ? "Not set: 0." : $"Positions shifted by {EngineNumbers.KeyValuesInt(v)}."));
                 e.Add(e.Scalar(Keys.PositionOverride, "Position override", "Forces every sound of the nested soundscape (ambient ones too) to come from this position.", v => Describe.Override(v, all: true), Describe.Positions));
                 e.Add(e.Scalar(Keys.AmbientPositionOverride, "Ambient position override", "Gives sounds without a position this position instead of playing them everywhere.", v => Describe.Override(v, all: false), Describe.Positions));
+                if (e.Shows(KeyScope.Nested, Keys.AmbientOriginOverride))
+                {
+                    e.Add(e.Scalar(Keys.AmbientOriginOverride, "Ambient origin override", "Garry's Mod only: \"x,y,z\" map point for every sound of the nested soundscape that has no position. Replaces one set further up.",
+                        v => v is null ? "Not set." : $"Unpositioned sounds play from {v}."));
+                }
+
                 break;
         }
 
@@ -527,6 +575,12 @@ public sealed partial class EditorViewModel : ObservableObject
             v => Describe.SoundLevel(v, sound), SoundLevels.Named.Select(n => n.Name).ToList()));
         e.Add(e.Scalar(Keys.Attenuation, "Attenuation", "Old-style attenuation, converted to a sound level (50 + 20 / a). Applied in file order with soundlevel.",
             Describe.Attenuation));
+        if (e.Shows(rule is LoopingRule ? KeyScope.Looping : KeyScope.Random, Keys.Origin))
+        {
+            e.Add(e.Scalar(Keys.Origin, "Origin", "Garry's Mod only: \"x,y,z\" map point the sound plays from, instead of a position index.",
+                v => v is null ? "Not set." : $"Plays from the map point {v}."));
+        }
+
         e.Add(new FieldViewModel(Keys.SuppressOnRestore, "Suppress on restore", "Do not restart this sound when a saved game is loaded.",
             () => rule.Get(Keys.SuppressOnRestore), v => e._main.Edit("Change suppress_on_restore", () => rule.Set(Keys.SuppressOnRestore, v)),
             v => v is null ? "Restarted when a save is loaded." : EngineNumbers.Atoi(v) != 0 ? "Not restarted when a save is loaded." : "Restarted (value is 0).",
@@ -539,6 +593,7 @@ public sealed partial class EditorViewModel : ObservableObject
         [Keys.Pitch] = new NumberSpec(1, 255, 1, 100),
         [Keys.Time] = new NumberSpec(0, 120, 0.5, 10),
         [Keys.DspVolume] = new NumberSpec(0, 2, 0.05, 1),
+        [Keys.FadeTime] = new NumberSpec(0, 30, 0.5, 1),
     };
 
     private static readonly Dictionary<string, string[]> Quick = new()
@@ -547,18 +602,22 @@ public sealed partial class EditorViewModel : ObservableObject
         [Keys.Pitch] = new[] { "80", "100", "120", "95,105" },
         [Keys.Time] = new[] { "5", "10,20", "30,60" },
         [Keys.Position] = new[] { "0", "1", "2", "3", "4", "5", "6", "7" },
+        [Keys.FadeTime] = new[] { "0.5", "1.0", "2", "3" },
     };
+
+    /// <summary>Show a key the active engine reads, or one the file already sets (never hide data).</summary>
+    private bool Shows(KeyScope scope, string key) =>
+        _main.Preview.ActiveProfile.Reads(scope, key) || (Rule is { } r ? r.Get(key) : Soundscape.Get(key)) is not null;
 
     private string GroupOf(string key) => (Rule, key) switch
     {
         (null, Keys.Name) => "Identity",
-        (null, _) => "Effects",
-        (NestedRule, Keys.Name) => "Soundscape",
-        (NestedRule, Keys.Volume) => "Sound",
-        (NestedRule, _) => "Positions",
-        (_, Keys.Wave) => "Source",
+        (null, Keys.FadeTime) => "Transitions",
+        (null, Keys.SoundMixer) => "Sound mixer",
+        (null, _) => "DSP",
+        (NestedRule, Keys.Name or Keys.Volume) => "Audio",
+        (_, Keys.Wave or Keys.Volume or Keys.Pitch) => "Audio",
         (_, Keys.Time) => "Timing",
-        (_, Keys.Volume or Keys.Pitch) => "Sound",
         (_, Keys.SuppressOnRestore) => "Behaviour",
         _ => "Spatial",
     };
@@ -585,15 +644,89 @@ public sealed partial class EditorViewModel : ObservableObject
     private void Add(FieldViewModel field)
     {
         field.Group = GroupOf(field.Key);
+        if (Rule is { } rule)
+        {
+            field.CopyRequested = f => _main.CopyProperties(rule, new[] { f.Key }, f.Label);
+        }
+
         Fields.Add(field);
         var group = Groups.FirstOrDefault(g => g.Title == field.Group);
         if (group is null)
         {
-            group = new FieldGroup(field.Group, Array.Empty<FieldViewModel>());
+            group = new FieldGroup(field.Group, Array.Empty<FieldViewModel>(),
+                Rule is { } r ? g => _main.CopyProperties(r, g.Fields.Select(f => f.Key), g.Title.ToLowerInvariant() + " settings") : null);
             Groups.Add(group);
         }
 
         group.Fields.Add(field);
+    }
+
+    public bool IsRule => Rule is not null;
+
+    /// <summary>Copies every property of the rule that another rule could take (not the wave or the nested name).</summary>
+    [RelayCommand]
+    private void CopyAllProperties()
+    {
+        if (Rule is { } rule)
+        {
+            _main.CopyProperties(rule, null, "nothing");
+        }
+    }
+
+    /// <summary>Shows this rule in the text editor next to the visual one, for keys the panel has no control for.</summary>
+    [RelayCommand]
+    private void EditAsText() => _main.ShowInText(Rule?.Node ?? Soundscape.Node);
+
+    [RelayCommand]
+    private Task OpenInAudioEditor(string? wave) => _main.OpenInAudioEditorAsync(wave);
+
+    [RelayCommand]
+    private void MoveWaveUp(WaveItemViewModel? wave) => MoveWave(wave, -1);
+
+    [RelayCommand]
+    private void MoveWaveDown(WaveItemViewModel? wave) => MoveWave(wave, 1);
+
+    private void MoveWave(WaveItemViewModel? wave, int delta)
+    {
+        if (wave is null || Rule is not RandomRule { RndWave: { } block } random)
+        {
+            return;
+        }
+
+        var entries = random.WaveEntries;
+        int i = entries.ToList().IndexOf(wave.Node);
+        int j = i + delta;
+        if (i < 0 || j < 0 || j >= entries.Count)
+        {
+            return;
+        }
+
+        // Move next to the neighbour entry, so comments and other lines inside rndwave keep their places.
+        _main.Edit("Move wave", () => block.MoveChild(wave.Node, block.IndexOf(entries[j])));
+    }
+
+    /// <summary>Copies the paths of the rndwave entries, to paste them into another random rule.</summary>
+    [RelayCommand]
+    private void CopyWaves()
+    {
+        _main.CopiedWaves = Waves.Where(w => w.IsEditable && w.Text.Length > 0).Select(w => w.Text).ToList();
+        _main.StatusText = $"Copied {_main.CopiedWaves.Count} wave path(s).";
+    }
+
+    [RelayCommand]
+    private void PasteWaves()
+    {
+        if (Rule is RandomRule random && _main.CopiedWaves is { Count: > 0 } waves)
+        {
+            _main.Edit("Paste waves", () =>
+            {
+                foreach (string w in waves)
+                {
+                    random.AddWave(w);
+                }
+            });
+            _main.StatusText = $"Added {waves.Count} wave(s) to rndwave.";
+        }
     }
 
     private void LoadWaves(RandomRule random)
@@ -604,6 +737,8 @@ public sealed partial class EditorViewModel : ObservableObject
         {
             Waves.Add(new WaveItemViewModel(node, i++, (n, v) => _main.Edit("Change wave", () => n.Value = v, $"rndwave@{n.GetHashCode()}")));
         }
+
+        OnPropertyChanged(nameof(WavesTitle));
     }
 
     private void LoadUnknown(IEnumerable<KvNode> nodes)
@@ -615,6 +750,7 @@ public sealed partial class EditorViewModel : ObservableObject
         }
 
         OnPropertyChanged(nameof(HasUnknown));
+        OnPropertyChanged(nameof(HasUnknownSoundscapeEntries));
     }
 
     /// <summary>Re-reads every value after an edit made in place.</summary>

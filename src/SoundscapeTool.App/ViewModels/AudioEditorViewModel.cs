@@ -9,88 +9,20 @@ using SoundscapeTool.Audio.Editing;
 
 namespace SoundscapeTool.App.ViewModels;
 
-/// <summary>One sound cut out of the long recording, with where it will be saved and whether it loops.</summary>
-public sealed partial class AudioSegmentViewModel : ObservableObject
-{
-    private readonly AudioEditorViewModel _owner;
-
-    [ObservableProperty]
-    private string _name;
-
-    [ObservableProperty]
-    private string _folder = string.Empty;
-
-    [ObservableProperty]
-    private bool _isLoop;
-
-    [ObservableProperty]
-    private int _loopStart;
-
-    [ObservableProperty]
-    private int _start;
-
-    [ObservableProperty]
-    private int _end;
-
-    public AudioSegmentViewModel(AudioEditorViewModel owner, FrameRange range, string name)
-    {
-        _owner = owner;
-        _name = name;
-        _start = range.Start;
-        _end = range.End;
-    }
-
-    public FrameRange Range => new(Start, End);
-
-    /// <summary>Where the loop begins, in frames of the whole recording.</summary>
-    public int LoopStartInSource => Start + LoopStart;
-
-    public string TimeText => _owner.Clip is null ? string.Empty
-        : $"{Seconds(Start)} – {Seconds(End)} s · {(End - Start) / (double)_owner.Clip.SampleRate:0.000} s";
-
-    public string LoopText => IsLoop ? $"loop from {LoopStart / (double)(_owner.Clip?.SampleRate ?? 1):0.000} s" : "plays once";
-
-    /// <summary>The path a soundscape would use for this sound (relative to <c>sound/</c>), or null when the name or folder is invalid.</summary>
-    public string? SoundPath => _owner.SoundPathFor(this);
-
-    public string? Problem => _owner.ProblemWith(this);
-
-    public bool HasProblem => Problem is not null;
-
-    private string Seconds(int frame) => (frame / (double)(_owner.Clip?.SampleRate ?? 1)).ToString("0.000", CultureInfo.InvariantCulture);
-
-    partial void OnNameChanged(string value) => Changed();
-
-    partial void OnFolderChanged(string value) => Changed();
-
-    partial void OnIsLoopChanged(bool value) => Changed();
-
-    partial void OnLoopStartChanged(int value) => Changed();
-
-    partial void OnStartChanged(int value) => Changed();
-
-    partial void OnEndChanged(int value) => Changed();
-
-    private void Changed()
-    {
-        OnPropertyChanged(nameof(TimeText));
-        OnPropertyChanged(nameof(LoopText));
-        OnPropertyChanged(nameof(SoundPath));
-        OnPropertyChanged(nameof(Problem));
-        OnPropertyChanged(nameof(HasProblem));
-        _owner.NotifySegmentsChanged();
-    }
-}
-
 /// <summary>
-/// The audio editor next to the Asset Browser: open a long recording, mark the sounds in it, say which of them loop and
-/// where each one goes inside the game's <c>sound/</c> folder, then save them as separate WAVE files.
+/// The audio editor next to the Asset Browser: open a recording, edit it (cut, paste, trim, effects, with undo), mark the
+/// sounds in it, say which of them loop and where each one goes inside the game's <c>sound/</c> folder, then save them as
+/// separate WAVE files. Editing lives in <c>AudioEditorViewModel.Editing.cs</c>, the sounds and their export in
+/// <c>AudioEditorViewModel.Sounds.cs</c>.
 /// </summary>
 public sealed partial class AudioEditorViewModel : ObservableObject
 {
     private readonly MainViewModel _main;
     private readonly DispatcherTimer _playTimer;
     private int _playOffset;
+
+    /// <summary>Samples at full scale in the whole sound, counted when it loads and after each edit.</summary>
+    private int _clipped;
 
     [ObservableProperty]
     private string _fileName = string.Empty;
@@ -137,6 +69,18 @@ public sealed partial class AudioEditorViewModel : ObservableObject
     [ObservableProperty]
     private bool _isBusy;
 
+    /// <summary>Repeats what Play plays until Stop (preview only: unrelated to a sound's export loop point).</summary>
+    [ObservableProperty]
+    private bool _loopPlayback;
+
+    /// <summary>Plays at half speed (an octave lower, like a slowed tape) to hear clicks and seams.</summary>
+    [ObservableProperty]
+    private bool _halfSpeed;
+
+    /// <summary>Peak level of the last ~50 ms played, 0–1 linear, for the level meter. 0 when nothing plays.</summary>
+    [ObservableProperty]
+    private float _level;
+
     public AudioEditorViewModel(MainViewModel main)
     {
         _main = main;
@@ -157,6 +101,12 @@ public sealed partial class AudioEditorViewModel : ObservableObject
     /// <summary>A new sound was loaded: the control shows it in full.</summary>
     public event Action? ClipLoaded;
 
+    /// <summary>An edit or undo replaced the sound (its length may have changed): the control keeps its zoom.</summary>
+    public event Action? ClipEdited;
+
+    /// <summary>The view should zoom to the selection (a sound was picked for editing again).</summary>
+    public event Action? RevealSelectionRequested;
+
     public bool HasClip => Clip is not null;
 
     public bool HasNoClip => Clip is null;
@@ -166,6 +116,10 @@ public sealed partial class AudioEditorViewModel : ObservableObject
     public bool HasSegment => SelectedSegment is not null;
 
     public bool HasSegments => Segments.Count > 0;
+
+    public bool IsStereo => Clip?.Channels == 2;
+
+    public bool IsMono => Clip?.Channels == 1;
 
     /// <summary>The game's <c>sound/</c> folder that receives the files, or null when no game is chosen.</summary>
     public string? SoundRoot => _main.Game.Active is { } game ? Path.Combine(game.ModDirectory, "sound") : null;
@@ -177,7 +131,113 @@ public sealed partial class AudioEditorViewModel : ObservableObject
     public string SelectionText => !HasSelection || Clip is null ? "No selection: drag on the waveform."
         : $"{Sec(SelectionStart)} – {Sec(SelectionEnd)} s · {(SelectionEnd - SelectionStart) / (double)Clip.SampleRate:0.000} s";
 
+    public string TotalText => Clip is null ? string.Empty : $"Total {Sec(Clip.FrameCount)} s";
+
+    /// <summary>Peak of the selection (or of the whole sound), and whether the sound clips anywhere.</summary>
+    public string PeakText
+    {
+        get
+        {
+            if (Clip is null || Peaks is null)
+            {
+                return string.Empty;
+            }
+
+            int start = HasSelection ? SelectionStart : 0;
+            int end = HasSelection ? SelectionEnd : Clip.FrameCount;
+            float peak = 0;
+            for (int c = 0; c < Clip.Channels; c++)
+            {
+                var (min, max) = Peaks.Range(c, start, end);
+                peak = Math.Max(peak, Math.Max(-min, max));
+            }
+
+            string level = peak <= 1e-6f ? "Peak −∞ dB" : $"Peak {20 * Math.Log10(peak):0.0} dB";
+            return _clipped > 0 ? $"{level} · {_clipped} clipped samples in the sound" : level;
+        }
+    }
+
+    public bool HasClipping => _clipped > 0;
+
     private string Sec(int frame) => (frame / (double)(Clip?.SampleRate ?? 1)).ToString("0.000", CultureInfo.InvariantCulture);
+
+    // ---------------------------------------------------------------- selection toolbar (editable start/end/length)
+
+    /// <summary>Selection start in seconds, editable like Audacity's Selection Toolbar. Setting it moves the start.</summary>
+    public string SelectionStartText
+    {
+        get => Clip is null ? "0.000" : Sec(Math.Max(0, HasSelection ? SelectionStart : Cursor));
+        set
+        {
+            if (Clip is not null && TryParseSeconds(value, out int frame))
+            {
+                SetSelection(frame, HasSelection ? SelectionEnd : frame);
+                if (!HasSelection)
+                {
+                    Cursor = Math.Clamp(frame, 0, Clip.FrameCount);
+                }
+            }
+        }
+    }
+
+    /// <summary>Selection end in seconds. Setting it moves the end (from the cursor when nothing is selected).</summary>
+    public string SelectionEndText
+    {
+        get => Clip is null ? "0.000" : Sec(Math.Max(0, HasSelection ? SelectionEnd : Cursor));
+        set
+        {
+            if (Clip is not null && TryParseSeconds(value, out int frame))
+            {
+                SetSelection(HasSelection ? SelectionStart : Cursor, frame);
+            }
+        }
+    }
+
+    /// <summary>Selection length in seconds. Setting it keeps the start (or the cursor) and moves the end.</summary>
+    public string SelectionLengthText
+    {
+        get => Clip is null || !HasSelection ? "0.000" : ((SelectionEnd - SelectionStart) / (double)Clip.SampleRate).ToString("0.000", CultureInfo.InvariantCulture);
+        set
+        {
+            if (Clip is not null && TryParseSeconds(value, out int frames) && frames > 0)
+            {
+                int start = HasSelection ? SelectionStart : Cursor;
+                SetSelection(start, start + frames);
+            }
+        }
+    }
+
+    private bool TryParseSeconds(string text, out int frame)
+    {
+        frame = 0;
+        if (Clip is null || !double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out double seconds) || seconds < 0)
+        {
+            return false;
+        }
+
+        frame = (int)Math.Round(seconds * Clip.SampleRate);
+        return true;
+    }
+
+    [RelayCommand]
+    private void SkipToStart()
+    {
+        if (Clip is not null)
+        {
+            ClearSelection();
+            Cursor = 0;
+        }
+    }
+
+    [RelayCommand]
+    private void SkipToEnd()
+    {
+        if (Clip is not null)
+        {
+            ClearSelection();
+            Cursor = Clip.FrameCount;
+        }
+    }
 
     // ---------------------------------------------------------------- loading
 
@@ -209,9 +269,12 @@ public sealed partial class AudioEditorViewModel : ObservableObject
         Status = "Loading…";
         try
         {
-            var clip = await Task.Run(() => AudioDecoder.Decode(read(), name));
-            var peaks = await Task.Run(() => new WaveformPeaks(clip));
-            SetClip(clip, peaks, Path.GetFileName(name), baseName);
+            var (clip, peaks, clipped) = await Task.Run(() =>
+            {
+                var c = AudioDecoder.Decode(read(), name);
+                return (c, new WaveformPeaks(c), ClipEditing.CountClipped(c));
+            });
+            SetClip(clip, peaks, clipped, Path.GetFileName(name), baseName);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException or InvalidDataException or FileNotFoundException)
         {
@@ -224,22 +287,25 @@ public sealed partial class AudioEditorViewModel : ObservableObject
     }
 
     /// <summary>Shows a decoded sound (used by the loaders and the tests).</summary>
-    public void LoadClip(AudioClip clip, string fileName) => SetClip(clip, new WaveformPeaks(clip), fileName, Path.GetFileNameWithoutExtension(fileName));
+    public void LoadClip(AudioClip clip, string fileName) =>
+        SetClip(clip, new WaveformPeaks(clip), ClipEditing.CountClipped(clip), fileName, Path.GetFileNameWithoutExtension(fileName));
 
-    private void SetClip(AudioClip clip, WaveformPeaks peaks, string fileName, string baseName)
+    private void SetClip(AudioClip clip, WaveformPeaks peaks, int clipped, string fileName, string baseName)
     {
         Stop();
         Clip = clip;
         Peaks = peaks;
+        _clipped = clipped;
         Segments.Clear();
         SelectedSegment = null;
         SelectionStart = SelectionEnd = -1;
         Cursor = 0;
         Playhead = -1;
+        ClearHistory();
         FileName = fileName;
         BaseName = SanitizeName(baseName);
-        Info = $"{clip.Duration:0.000} s · {clip.SampleRate} Hz · {(clip.Channels == 1 ? "mono" : "stereo")} · {clip.Format}" + (clip.HasLoopPoint ? " · has a loop point" : string.Empty);
-        Status = "Drag on the waveform to select a sound, then Add as sound. Or use Find sounds to split on silence.";
+        _sourceHadLoopPoint = clip.HasLoopPoint;
+        Status = "Drag on the waveform to select, then Add as sound or Add as loop. Or use Find sounds to split on silence.";
         if (SoundRoot is not null && DestinationFolder.Length == 0)
         {
             DestinationFolder = "custom";
@@ -249,7 +315,38 @@ public sealed partial class AudioEditorViewModel : ObservableObject
         OnPropertyChanged(nameof(HasNoClip));
         OnPropertyChanged(nameof(HasSegments));
         RefreshFolders();
+        ClipChanged();
         ClipLoaded?.Invoke();
+    }
+
+    private bool _sourceHadLoopPoint;
+
+    /// <summary>Everything that shows the sound's length, format or level follows a new or edited sound.</summary>
+    private void ClipChanged()
+    {
+        if (Clip is { } clip)
+        {
+            Info = $"{clip.Duration:0.000} s · {clip.SampleRate} Hz · {(clip.Channels == 1 ? "mono" : "stereo")} · {clip.Format}"
+                + (_sourceHadLoopPoint ? " · has a loop point" : string.Empty);
+        }
+
+        OnPropertyChanged(nameof(TotalText));
+        OnPropertyChanged(nameof(PeakText));
+        OnPropertyChanged(nameof(HasClipping));
+        OnPropertyChanged(nameof(IsStereo));
+        OnPropertyChanged(nameof(IsMono));
+        OnPropertyChanged(nameof(ExportFormatText));
+        OnPropertyChanged(nameof(SelectionText));
+        OnPropertyChanged(nameof(SelectionStartText));
+        OnPropertyChanged(nameof(SelectionEndText));
+        OnPropertyChanged(nameof(SelectionLengthText));
+        foreach (var s in Segments)
+        {
+            s.Changed();
+        }
+
+        NotifyEditCommands();
+        ClipEdited?.Invoke();
         ViewChanged?.Invoke();
     }
 
@@ -294,166 +391,39 @@ public sealed partial class AudioEditorViewModel : ObservableObject
     {
         OnPropertyChanged(nameof(HasSelection));
         OnPropertyChanged(nameof(SelectionText));
-        AddSelectionCommand.NotifyCanExecuteChanged();
-        PlayCommand.NotifyCanExecuteChanged();
-        ApplySelectionCommand.NotifyCanExecuteChanged();
-        SetLoopStartCommand.NotifyCanExecuteChanged();
+        OnPropertyChanged(nameof(SelectionStartText));
+        OnPropertyChanged(nameof(SelectionEndText));
+        OnPropertyChanged(nameof(SelectionLengthText));
+        OnPropertyChanged(nameof(PeakText));
+        NotifyEditCommands();
         ViewChanged?.Invoke();
     }
 
-    partial void OnCursorChanged(int value) => ViewChanged?.Invoke();
+    partial void OnCursorChanged(int value)
+    {
+        if (!HasSelection)
+        {
+            OnPropertyChanged(nameof(SelectionStartText));
+            OnPropertyChanged(nameof(SelectionEndText));
+        }
+
+        ViewChanged?.Invoke();
+    }
 
     partial void OnPlayheadChanged(int value) => ViewChanged?.Invoke();
 
     partial void OnSelectedSegmentChanged(AudioSegmentViewModel? value)
     {
         OnPropertyChanged(nameof(HasSegment));
-        RemoveSegmentCommand.NotifyCanExecuteChanged();
-        ExportSelectedCommand.NotifyCanExecuteChanged();
-        ApplySelectionCommand.NotifyCanExecuteChanged();
-        SetLoopStartCommand.NotifyCanExecuteChanged();
+        NotifyEditCommands();
         ViewChanged?.Invoke();
     }
 
-    partial void OnDestinationFolderChanged(string value)
-    {
-        OnPropertyChanged(nameof(DestinationText));
-        NotifySegmentsChanged();
-    }
-
-    partial void OnBaseNameChanged(string value) => NotifySegmentsChanged();
-
-    internal void NotifySegmentsChanged()
-    {
-        OnPropertyChanged(nameof(HasSegments));
-        ExportAllCommand.NotifyCanExecuteChanged();
-        ViewChanged?.Invoke();
-    }
-
-    // ---------------------------------------------------------------- segments
-
-    /// <summary>Adds the selection as a sound and asks whether it loops, like GoldWave does when a loop is marked.</summary>
-    [RelayCommand(CanExecute = nameof(HasSelection))]
-    private async Task AddSelectionAsync()
-    {
-        if (Clip is null || !HasSelection)
-        {
-            return;
-        }
-
-        var segment = AddSegment(new FrameRange(SelectionStart, SelectionEnd));
-        bool? loops = await _main.Dialogs.AskAsync("Is this a loop?",
-            $"Is \"{segment.Name}\" a looping sound (ambience, a hum, a machine)?\n\n" +
-            "The Source engine repeats a looping sound from its loop start to the end of the file, and a playlooping rule only repeats a file that has a loop point. " +
-            "If you say yes, the loop starts at the beginning of this sound; you can move it afterwards.",
-            "Yes, it loops", "No, plays once", allowCancel: false);
-        segment.IsLoop = loops == true;
-        segment.LoopStart = 0;
-        Status = $"Added \"{segment.Name}\" ({segment.LoopText}).";
-    }
-
-    public AudioSegmentViewModel AddSegment(FrameRange range, string? name = null)
-    {
-        var segment = new AudioSegmentViewModel(this, range, name ?? NextName());
-        Segments.Add(segment);
-        SelectedSegment = segment;
-        NotifySegmentsChanged();
-        return segment;
-    }
-
-    private string NextName()
-    {
-        int n = Segments.Count + 1;
-        string name;
-        do
-        {
-            name = $"{BaseName}_{n++:00}";
-        }
-        while (Segments.Any(s => string.Equals(s.Name, name, StringComparison.OrdinalIgnoreCase)));
-        return name;
-    }
-
-    [RelayCommand]
-    private void FindSounds()
-    {
-        if (Clip is null)
-        {
-            return;
-        }
-
-        var found = ClipEditing.FindSounds(Clip, ThresholdDb, MinSilence, MinSound);
-        if (found.Count == 0)
-        {
-            Status = "No sound found with these settings: raise the threshold (closer to 0 dB) or shorten the silence.";
-            return;
-        }
-
-        Segments.Clear();
-        foreach (var range in found)
-        {
-            AddSegment(range);
-        }
-
-        SelectedSegment = Segments.FirstOrDefault();
-        Status = $"Found {found.Count} sound(s). Rename them, mark the loops and choose the folder, then export.";
-    }
-
-    [RelayCommand(CanExecute = nameof(HasSegment))]
-    private void RemoveSegment()
-    {
-        if (SelectedSegment is { } segment)
-        {
-            int index = Segments.IndexOf(segment);
-            Segments.Remove(segment);
-            SelectedSegment = Segments.Count == 0 ? null : Segments[Math.Min(index, Segments.Count - 1)];
-            NotifySegmentsChanged();
-        }
-    }
-
-    [RelayCommand]
-    private void ClearSegments()
-    {
-        Segments.Clear();
-        SelectedSegment = null;
-        NotifySegmentsChanged();
-    }
-
-    /// <summary>Gives the selected sound the range that is currently selected on the waveform.</summary>
-    [RelayCommand(CanExecute = nameof(CanApplySelection))]
-    private void ApplySelection()
-    {
-        if (SelectedSegment is { } segment && HasSelection)
-        {
-            segment.Start = SelectionStart;
-            segment.End = SelectionEnd;
-            segment.LoopStart = Math.Clamp(segment.LoopStart, 0, Math.Max(0, segment.End - segment.Start - 1));
-        }
-    }
-
-    private bool CanApplySelection() => SelectedSegment is not null && HasSelection;
-
-    /// <summary>Starts the loop of the selected sound where the selection starts (or at the cursor).</summary>
-    [RelayCommand(CanExecute = nameof(CanApplySelection))]
-    private void SetLoopStart()
-    {
-        if (SelectedSegment is { } segment)
-        {
-            int at = HasSelection ? SelectionStart : Cursor;
-            segment.LoopStart = Math.Clamp(at - segment.Start, 0, Math.Max(0, segment.End - segment.Start - 1));
-            segment.IsLoop = true;
-            Status = $"\"{segment.Name}\" loops from {segment.LoopStart / (double)Clip!.SampleRate:0.000} s to its end.";
-        }
-    }
-
-    public void SelectSegment(AudioSegmentViewModel segment)
-    {
-        SelectedSegment = segment;
-        SetSelection(segment.Start, segment.End);
-    }
+    partial void OnMonoChanged(bool value) => OnPropertyChanged(nameof(ExportFormatText));
 
     // ---------------------------------------------------------------- playback
 
-    /// <summary>Plays the selection (or everything), looped when the selected sound is a loop with the same range.</summary>
+    /// <summary>Plays the selection (or from the cursor), looped when Loop play is on or the selected sound is a loop with the same range.</summary>
     [RelayCommand]
     private void Play()
     {
@@ -463,39 +433,72 @@ public sealed partial class AudioEditorViewModel : ObservableObject
         }
 
         var range = HasSelection ? new FrameRange(SelectionStart, SelectionEnd) : new FrameRange(Cursor, Clip.FrameCount);
+        if (range.IsEmpty)
+        {
+            range = new FrameRange(0, Clip.FrameCount);
+        }
+
         int loop = -1;
-        if (SelectedSegment is { IsLoop: true } seg && seg.Start == range.Start && seg.End == range.End)
+        if (LoopPlayback)
+        {
+            loop = 0;
+        }
+        else if (SelectedSegment is { IsLoop: true } seg && seg.Start == range.Start && seg.End == range.End)
         {
             loop = seg.LoopStart;
         }
 
-        PlayRange(range, loop);
+        StartPlayback(ClipEditing.Slice(Clip, range, loop, Mono), range.Start, loop >= 0 ? "Playing in a loop (Stop ends it)." : "Playing…");
     }
 
+    /// <summary>Space: stops when something plays, otherwise plays.</summary>
     [RelayCommand]
-    private void PlaySegment(AudioSegmentViewModel? segment)
+    private void PlayStop()
     {
-        if (segment is not null)
+        if (_main.Audio.IsFilePlaying)
         {
-            SelectedSegment = segment;
-            PlayRange(segment.Range, segment.IsLoop ? segment.LoopStart : -1);
+            Stop();
+        }
+        else
+        {
+            Play();
         }
     }
 
-    private void PlayRange(FrameRange range, int loopStart)
+    /// <summary>Plays a sound as it will be saved (with its loop and crossfade).</summary>
+    [RelayCommand]
+    private void PlaySegment(AudioSegmentViewModel? segment)
     {
-        if (Clip is null || range.IsEmpty)
+        if (segment is not null && Clip is not null)
+        {
+            SelectedSegment = segment;
+            StartPlayback(RenderSegment(segment), segment.Start, segment.IsLoop ? "Playing the loop as it will be saved (Stop ends it)." : "Playing…");
+        }
+    }
+
+    /// <summary>Plays the chosen sound's untouched audio (loop point, no crossfade), to compare with the processed one.</summary>
+    [RelayCommand(CanExecute = nameof(HasSegment))]
+    private void PlaySegmentOriginal()
+    {
+        if (SelectedSegment is { } segment && Clip is not null)
+        {
+            StartPlayback(RenderSegment(segment, processed: false), segment.Start, "Playing the original (no crossfade).");
+        }
+    }
+
+    private void StartPlayback(AudioClip piece, int offset, string status)
+    {
+        if (piece.FrameCount == 0)
         {
             return;
         }
 
-        var slice = ClipEditing.Slice(Clip, range, loopStart, Mono);
-        _playOffset = range.Start;
-        if (_main.Audio.PlayClip(slice))
+        _playOffset = offset;
+        if (_main.Audio.PlayClip(piece, HalfSpeed ? 50 : 100))
         {
-            Playhead = range.Start;
+            Playhead = offset;
             _playTimer.Start();
-            Status = loopStart >= 0 ? "Playing the loop (press Stop to end)." : "Playing…";
+            Status = HalfSpeed ? status + " (half speed)" : status;
         }
         else
         {
@@ -509,6 +512,7 @@ public sealed partial class AudioEditorViewModel : ObservableObject
         _main.Audio.StopFile();
         _playTimer.Stop();
         Playhead = -1;
+        Level = 0;
     }
 
     private void TickPlayhead()
@@ -517,214 +521,36 @@ public sealed partial class AudioEditorViewModel : ObservableObject
         {
             _playTimer.Stop();
             Playhead = -1;
+            Level = 0;
             return;
         }
 
-        Playhead = _playOffset + (int)(_main.Audio.FilePosition * Clip.SampleRate);
+        // shortcut: a looped piece wraps, but the playhead keeps counting past its end; clamping keeps it on the sound.
+        Playhead = Math.Min(Clip.FrameCount, _playOffset + (int)(_main.Audio.FilePosition * Clip.SampleRate));
+        Level = PeakAround(Playhead);
     }
 
-    // ---------------------------------------------------------------- destination
-
-    [RelayCommand]
-    private async Task CreateFolderAsync()
+    /// <summary>Peak of the clip's own samples near <paramref name="frame"/>, for the level meter: reading the engine's actual
+    /// output would need a metering tap in the mixer, so this reads the source instead (close enough for a preview meter).</summary>
+    private float PeakAround(int frame)
     {
-        if (SoundRoot is not { } root)
+        if (Clip is null)
         {
-            Status = "Choose a game first.";
-            return;
+            return 0;
         }
 
-        string? answer = await _main.Dialogs.PromptAsync("New folder", $"Folder inside sound/ (use / for sub-folders):", DestinationFolder);
-        if (answer is null)
+        int window = Math.Max(1, Clip.SampleRate / 20); // ~50 ms
+        int start = Math.Clamp(frame, 0, Clip.FrameCount);
+        int end = Math.Clamp(start + window, 0, Clip.FrameCount);
+        float peak = 0;
+        for (int f = start; f < end; f++)
         {
-            return;
-        }
-
-        string? folder = NormalizeFolder(answer);
-        if (folder is null)
-        {
-            Status = "That folder name is not valid: use letters, digits, _ - and / only, without \"..\".";
-            return;
-        }
-
-        try
-        {
-            Directory.CreateDirectory(Path.Combine(root, folder.Replace('/', Path.DirectorySeparatorChar)));
-            DestinationFolder = folder;
-            RefreshFolders();
-            Status = $"Folder sound/{folder} is ready.";
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            Status = $"Could not create the folder: {ex.Message}";
-        }
-    }
-
-    /// <summary>Existing folders under the game's <c>sound/</c> (a few levels deep) for the folder box.</summary>
-    public void RefreshFolders()
-    {
-        FolderSuggestions.Clear();
-        if (SoundRoot is not { } root || !Directory.Exists(root))
-        {
-            return;
-        }
-
-        var options = new EnumerationOptions { RecurseSubdirectories = true, MaxRecursionDepth = 3, IgnoreInaccessible = true };
-        foreach (string dir in Directory.EnumerateDirectories(root, "*", options).Take(800).OrderBy(d => d, StringComparer.OrdinalIgnoreCase))
-        {
-            FolderSuggestions.Add(Path.GetRelativePath(root, dir).Replace('\\', '/'));
-        }
-    }
-
-    /// <summary>A folder relative to <c>sound/</c> with forward slashes, or null if it could escape or has odd characters.</summary>
-    public static string? NormalizeFolder(string? folder)
-    {
-        string text = (folder ?? string.Empty).Replace('\\', '/').Trim().Trim('/');
-        if (text.Length == 0)
-        {
-            return string.Empty;
-        }
-
-        foreach (string part in text.Split('/'))
-        {
-            if (part.Length == 0 || part is "." or ".." || part.Any(c => !(char.IsLetterOrDigit(c) || c is '_' or '-' or ' ' or '.')) || part.EndsWith('.') || part.EndsWith(' '))
+            for (int c = 0; c < Clip.Channels; c++)
             {
-                return null;
+                peak = Math.Max(peak, Math.Abs(Clip.Samples[(f * Clip.Channels) + c]));
             }
         }
 
-        return text;
-    }
-
-    public static bool IsValidName(string? name) =>
-        !string.IsNullOrWhiteSpace(name) && name.All(c => char.IsLetterOrDigit(c) || c is '_' or '-' or ' ' or '.') && !name.EndsWith('.') && !name.EndsWith(' ');
-
-    private static string SanitizeName(string name)
-    {
-        var chars = name.Select(c => char.IsLetterOrDigit(c) || c is '_' or '-' ? c : '_').ToArray();
-        string text = new string(chars).Trim('_');
-        return text.Length == 0 ? "sound" : text.ToLowerInvariant();
-    }
-
-    internal string? SoundPathFor(AudioSegmentViewModel segment)
-    {
-        string? folder = NormalizeFolder(segment.Folder.Length > 0 ? segment.Folder : DestinationFolder);
-        if (folder is null || !IsValidName(segment.Name))
-        {
-            return null;
-        }
-
-        string name = segment.Name.Trim();
-        return (folder.Length == 0 ? string.Empty : folder + "/") + name + ".wav";
-    }
-
-    internal string? ProblemWith(AudioSegmentViewModel segment)
-    {
-        if (!IsValidName(segment.Name))
-        {
-            return "The name may only have letters, digits, _ - . and spaces.";
-        }
-
-        if (NormalizeFolder(segment.Folder.Length > 0 ? segment.Folder : DestinationFolder) is null)
-        {
-            return "The folder is not valid.";
-        }
-
-        if (segment.End - segment.Start < 1)
-        {
-            return "The sound is empty.";
-        }
-
-        if (Segments.Any(o => !ReferenceEquals(o, segment) && string.Equals(o.SoundPath, segment.SoundPath, StringComparison.OrdinalIgnoreCase)))
-        {
-            return "Another sound is saved to the same file.";
-        }
-
-        return null;
-    }
-
-    // ---------------------------------------------------------------- export
-
-    [RelayCommand(CanExecute = nameof(HasSegment))]
-    private Task ExportSelectedAsync() => SelectedSegment is { } s ? ExportAsync(new[] { s }) : Task.CompletedTask;
-
-    [RelayCommand(CanExecute = nameof(HasSegments))]
-    private Task ExportAllAsync() => ExportAsync(Segments.ToList());
-
-    /// <summary>Writes the sounds as 16-bit WAVE files under the game's <c>sound/</c> folder; returns the sound paths written.</summary>
-    public async Task<IReadOnlyList<string>> ExportAsync(IReadOnlyList<AudioSegmentViewModel> segments)
-    {
-        var written = new List<string>();
-        if (Clip is null || segments.Count == 0)
-        {
-            return written;
-        }
-
-        if (SoundRoot is not { } root)
-        {
-            Status = "Choose a game in the Assets tab first: the sounds are saved in its sound folder.";
-            return written;
-        }
-
-        var problem = segments.FirstOrDefault(s => s.HasProblem);
-        if (problem is not null)
-        {
-            Status = $"\"{problem.Name}\": {problem.Problem}";
-            SelectedSegment = problem;
-            return written;
-        }
-
-        var existing = segments.Where(s => File.Exists(FullPath(root, s))).ToList();
-        if (existing.Count > 0)
-        {
-            bool? replace = await _main.Dialogs.AskAsync("Replace files?",
-                existing.Count == 1 ? $"sound/{existing[0].SoundPath} already exists. Replace it?"
-                                    : $"{existing.Count} of these files already exist in the game's sound folder (for example sound/{existing[0].SoundPath}). Replace them?",
-                "Replace", "Cancel", allowCancel: false);
-            if (replace != true)
-            {
-                Status = "Nothing was saved.";
-                return written;
-            }
-        }
-
-        try
-        {
-            foreach (var segment in segments)
-            {
-                string path = FullPath(root, segment);
-                Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-                var slice = ClipEditing.Slice(Clip, segment.Range, segment.IsLoop ? segment.LoopStart : -1, Mono);
-                byte[] bytes = WaveWriter.Write(slice.Samples, slice.Channels, slice.SampleRate, slice.LoopStart);
-                string temp = path + ".tmp";
-                await File.WriteAllBytesAsync(temp, bytes);
-                File.Move(temp, path, overwrite: true);
-                written.Add(segment.SoundPath!);
-            }
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            Status = $"Could not save: {ex.Message}";
-            return written;
-        }
-
-        Status = written.Count == 1 ? $"Saved sound/{written[0]}." : $"Saved {written.Count} sounds in {DestinationText}.";
-        RefreshFolders();
-        _main.Game.Reindex();
-        return written;
-    }
-
-    private static string FullPath(string root, AudioSegmentViewModel segment) =>
-        Path.Combine(root, segment.SoundPath!.Replace('/', Path.DirectorySeparatorChar));
-
-    /// <summary>Copies the path of the selected sound as a soundscape writes it.</summary>
-    [RelayCommand]
-    private async Task CopyPathAsync()
-    {
-        if (SelectedSegment?.SoundPath is { } path)
-        {
-            await _main.Dialogs.SetClipboardAsync(path);
-            Status = $"Copied {path}.";
-        }
+        return peak;
     }
 }
