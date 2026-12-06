@@ -43,7 +43,7 @@ public class KvCorpusTests
     [Fact]
     public void DuplicateKeysAreNeverMerged()
     {
-        // Counts taken with an independent tokenizer over the same files (see docs/reverse-engineering/soundscape-editor.md).
+        // Counts taken with an independent tokenizer over the same files.
         var counts = new Dictionary<string, int>();
         foreach (var file in Corpus.Files)
         {

@@ -29,8 +29,8 @@ public sealed class ListenerSetup
     public IReadOnlyList<PositionSlot> Slots { get; }
 
     /// <summary>
-    /// When false, positioned sounds are played like ambient ones (no distance or direction), as XBLAH's
-    /// "Listen at" preview does. Availability of positions still applies.
+    /// When false, positioned sounds are played like ambient ones (no distance or direction).
+    /// Availability of positions still applies.
     /// </summary>
     public bool Spatialize { get; }
 
@@ -76,7 +76,7 @@ public sealed class ListenerSetup
     /// <summary>No positions defined: every positioned sound is suppressed, only ambient sounds play.</summary>
     public static ListenerSetup NoPositions() => new("No positions (ambient only)", new PositionSlot[MaxPositions], spatialize: true);
 
-    /// <summary>All positions available and every sound centred and unattenuated (XBLAH-style "Everywhere").</summary>
+    /// <summary>All positions available and every sound centred and unattenuated ("Everywhere").</summary>
     public static ListenerSetup Flat()
     {
         var slots = new PositionSlot[MaxPositions];

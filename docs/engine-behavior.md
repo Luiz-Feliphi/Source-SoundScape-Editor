@@ -1,45 +1,9 @@
-# Reprodução / preview de soundscapes
+# Comportamento da engine e implementação do preview
 
-Legenda: **[C]** comprovado · **[H]** hipótese · **[P]** parcial.
+Legenda: **[C]** comprovado (código da engine ou teste) · **[H]** hipótese · **[P]** parcial.
+Fonte principal: `game/client/c_soundscape.cpp` e arquivos relacionados da Source Engine.
 
-## 1. Mecanismo do XBLAH (aba do editor, `XMT.Desktop`)
-
-### Inicialização e arquitetura **[C]**
-- Não usa componentes da Source Engine. Usa **NAudio**: cada camada ativa e **cada disparo aleatório** recebem um
-  `IWavePlayer` próprio (dispositivo de saída próprio), com `WaveStream` → `ToSampleProvider()` → `VolumeSampleProvider`
-  → medidor de pico → `Init()` / `Play()`. **Não há um mixer central**: a mixagem é feita pelo sistema operacional.
-- O áudio é lido inteiro para a memória (`PackageFile.Data`, ou seja, arquivo solto ou entrada de VPK) e decodificado:
-  PCM e float direto; MS-ADPCM e IMA-ADPCM via ACM no Windows (decodificador próprio fora dele); MP3 via ACM ou NLayer.
-
-### Expansão do soundscape **[C]**
-- O soundscape selecionado é "achatado": cada regra `playlooping`/`playrandom` vira uma **camada**, levando a cadeia de
-  regras `playsoundscape` acima dela. A recursão evita ciclos com um conjunto de visitados, **sem limite de 8 níveis**.
-
-### Looping **[C]**
-- Um `WaveStream` envolvente volta à posição 0 ao chegar ao fim, ou seja, **sempre repete o arquivo inteiro**, mesmo sem
-  marcadores. A validação apenas **avisa** que o WAV "has no loop markers, so it plays once and stops".
-- Volume: sorteado uma vez em `[min,max]` (fração aleatória guardada na camada) × média `(min+max)/2` de cada
-  `playsoundscape` pai, limitado a 0..1.
-- Pitch: sorteado em `[min,max]` e limitado a **10..300**. Aplicado **reinterpretando a taxa de amostragem**
-  (`rate × pitch/100`), o que muda pitch e velocidade juntos, como na engine.
-
-### Random **[C]**
-- Espera entre disparos: uniforme em `[max(time.min,0.25), max(time.max, esse mínimo)]`. O próximo disparo é agendado a
-  partir do **fim** do disparo anterior (`max(último fim, 0) + espera`), não a partir do início.
-- Wave: escolha uniforme em `rndwave`. Pitch de cada disparo sorteado e limitado a 10..300. Duração do evento = duração do
-  arquivo ÷ (pitch/100). Volume sorteado por disparo.
-- Uma **timeline de 30 s** ("what the next 30 seconds sound like") é pré-calculada com semente fixa `Random(1234)` e
-  realimentada à medida que o tempo avança (janela +31 s).
-
-### Posição, DSP e soundlevel **[C]**
-- **Nada de espacialização, DSP, atenuação ou soundlevel no áudio.** Esses valores são apenas editados e validados.
-- O seletor **"Listen at"** (`Everywhere`, `Position 0`…`Position 7`, `Random`) funciona como **filtro de audibilidade**:
-  - Everywhere → tudo toca;
-  - Position N → sons sem posição tocam; sons com posição só tocam se a posição for N; sons `random` não tocam;
-  - Random → sons `position random` tocam.
-- **Mute** e **Solo** por regra (um único solo por vez). Volumes são reaplicados ao vivo.
-
-## 2. Comportamento da engine (`game/client/c_soundscape.cpp`) **[C]**
+## 1. Comportamento da engine (`game/client/c_soundscape.cpp`) **[C]**
 
 | Aspecto | Engine |
 |---|---|
@@ -65,23 +29,7 @@ Legenda: **[C]** comprovado · **[H]** hipótese · **[P]** parcial.
 | Reuso com posição diferente | `AddLoopingSound` para o som antigo na hora e o reinicia no mesmo slot, com o volume atual do slot |
 | Ganho e pan (2 alto-falantes) | `SND_GetGainFromMult` (`sound_shared.cpp`): convars `snd_refdist` 36, `snd_refdb` 60, perda de folhagem 4 dB/1200 un., compressão acima de 0.5 (expoente 2.5, interpolado sem limite acima de 90 dB), piso `snd_gain_min` 0.01. Pan: `GetSpeakerVol` com 4 alto-falantes virtuais a 45/135/225/315° e curva `1 − (dif/90)^1.5`, traseiros somados ×0.75 nos dianteiros. Som sem atenuação (dist_mult 0) ou `CHAR_OMNI` (`@`, ou wave estéreo sem `)` no mundo) não tem pan (0.9 em cada lado). Sons do jogador local (todos os ambientes) recebem `RemapPlayerOrMusicVols`: cada canal = soma dos dois |
 
-## 3. Diferenças XBLAH × engine (o que o novo editor deve fazer)
-
-| Item | XBLAH | Engine | Novo editor |
-|---|---|---|---|
-| Loop sem marcador | repete tudo | toca uma vez | **engine**, com aviso |
-| Loop com cue | repete do início | repete de `loopStart` | **engine** |
-| Loop sem `volume` | toca a 1.0 | silêncio | **engine** + diagnóstico |
-| 1º disparo random | após a espera inteira | após 0.5× a espera | **engine** |
-| Base da espera | fim do disparo | início do disparo | **engine** |
-| Espera mínima | 0.25 s | nenhuma | **engine** (com proteção contra laço apertado) |
-| Volume aninhado | média | sorteio | **engine** |
-| Pitch | limitado a 10..300 | sem limite no script (0..255 na prática) | **engine**, limitado a 1..255 |
-| `playrandom` sem pitch/volume | pitch 100 / volume 1 | pitch 0 / volume 0 → mudo | **engine** + diagnóstico SS024 |
-| Recursão | ilimitada (evita ciclos) | 8 níveis | **engine** + diagnóstico de ciclo |
-| DSP/soundlevel/posição | ignorados no áudio | aplicados | modo "aproximado" opcional, rotulado como tal |
-
-## 4. Implementação no novo editor **[C: testes]**
+## 2. Implementação neste editor **[C: testes]**
 
 | Peça | Onde | Fidelidade |
 |---|---|---|
@@ -90,7 +38,7 @@ Legenda: **[C]** comprovado · **[H]** hipótese · **[P]** parcial.
 | Saída | `Output/AudioOutput` (NAudio) | WASAPI compartilhado na taxa do dispositivo (testado: 48 kHz), fallback WinMM 44.1 kHz |
 | Agendador | `SoundscapeTool.Preview/PreviewEngine` | porta linha a linha de `StartNewSoundscape`, `StartSubSoundscape`, `ProcessPlayLooping/Random/Soundscape`, `AddLoopingSound`, `UpdateLoopingSounds`, `UpdateRandomSounds`, `PlayRandomSound`, `GenerateRandomSoundPosition`, mesma ordem de sorteios, relógio = áudio produzido |
 | Ganho/pan | `EngineSpatializer` | `SND_GetGainFromMult`, modo de compatibilidade, `SpatializeChannel`/`GetSpeakerVol` para 2 alto-falantes, `RemapPlayerOrMusicVols`, tipo de wave por caracteres (`@`, `)`, `#`) |
-| Ouvinte | `ListenerSetup` | "playsoundscape (raio R)" = exatamente o comando de console (cantos 0–3, só 0–2 habilitados); "todas as posições a N unidades", "só a posição N", "sem posições", "em todo lugar, sem espacialização" (estilo XBLAH, **não** é engine) |
+| Ouvinte | `ListenerSetup` | "playsoundscape (raio R)" = exatamente o comando de console (cantos 0–3, só 0–2 habilitados); "todas as posições a N unidades", "só a posição N", "sem posições", "em todo lugar, sem espacialização" (**não** é engine) |
 | Snapshot do script | `PreviewProgram` | cópia imutável feita na thread da UI (comentários removidos, condicionais `[$X360]` avaliadas como PC) — a thread de áudio nunca lê o documento editável |
 | Cache | `ClipCache` | thread-safe, guarda também falhas, orçamento de memória (768 MB) com descarte dos mais antigos |
 | Controles só de preview | `PreviewControls` | mute, solo, ganho por camada, variante forçada de `rndwave`, escala global de pitch, "disparar agora". Não existem na engine e são marcados assim na UI |
@@ -128,11 +76,11 @@ Não simulado (rotulado na UI): grupos de `soundmixer`, oclusão pela geometria 
 mapa, volume do usuário, HRTF/surround. Sons de mesmo nome emitidos do mesmo lugar em `CHAN_STATIC` são canais
 separados no preview; na engine, `S_AlterChannel` afeta só o primeiro encontrado (caso raro, não reproduzido).
 
-## 5. Modos de preview do novo editor (rotulados na UI)
+## 3. Modos de preview (rotulados na UI)
 
 1. **Arquivo** — um wave isolado (Asset Browser).
 2. **Simulação de regras** — agendador fiel ao `c_soundscape.cpp` (tempos, sorteios, loops por cue, aninhamento,
-   masterVolume, crossfade de 3 s), mixado localmente. Posições são tratadas como no "Listen at" do XBLAH, com opção de
+   masterVolume, crossfade de 3 s), mixado localmente. Posições são colocadas em volta do ouvinte, com opção de
    atenuação aproximada por distância. **Sem DSP de sala.** A UI informa isso.
 3. **In game** — gerar o arquivo e o manifesto e usar comandos da engine por console. Comandos verificados no código:
    `soundscape_flush` (recarrega servidor e cliente), `cl_soundscape_flush`, `playsoundscape <nome> [raio]` (força o
@@ -143,7 +91,7 @@ separados no preview; na engine, `S_AlterChannel` afeta só o primeiro encontrad
 ## Audio editor (loop points)
 
 The **Audio editor** tab cuts a long recording into separate sounds and saves them under the game's `sound/` folder.
-It is an original feature of this tool (not something observed in XBLAH's editor), built on what the engine's WAVE loader reads:
+It is an original feature of this tool built on what the engine's WAVE loader reads:
 
 - A WAVE loops only if it has a `cue ` chunk or a `smpl` chunk with a loop; the engine starts the loop at that sample and plays to the **end of the file** (the loop end is ignored). MP3 files never loop.
 - When a sound is marked as a loop, `WaveWriter` writes both chunks (cue point = loop start, one forward `smpl` loop ending at the last frame) so `WavDecoder`, and the engine, find it. A `playlooping` rule then repeats it from the loop start.

@@ -1,4 +1,4 @@
-# Decisões técnicas (Fase 2)
+# Decisões de arquitetura
 
 ## 1. Plataforma
 
@@ -15,8 +15,7 @@
 
 **Escolha: C# + Avalonia 11**, com o núcleo em bibliotecas `net8.0` sem dependência de UI.
 Justificativa: equilíbrio entre desempenho e produtividade, portabilidade real, ecossistema de áudio maduro e toolchain
-disponível (o projeto se mantém compilável desde já). A mesma pilha do XBLAH prova que é adequada ao domínio, mas
-**nenhum código dele é reutilizado**.
+disponível (o projeto se mantém compilável desde já).
 
 **Framework alvo:** `net8.0` porque é o único SDK instalado. O .NET 8 saiu de suporte em 10/11/2026. Migrar para
 `net10.0` (LTS) é tarefa da Fase 8 assim que o SDK 10 for instalado; o código não usa nada específico do 8.
@@ -54,7 +53,7 @@ recebe `IAudioSink` e `IClock` injetáveis, o que permite testar o agendador sem
 ## 5. Licença
 
 **GNU AGPL v3 ou posterior** (`AGPL-3.0-or-later`) para o projeto. Dependências (licenças compatíveis com a AGPL): Avalonia (MIT), AvaloniaEdit (MIT), NAudio (MIT), NLayer (MIT),
-CommunityToolkit.Mvvm (MIT), xUnit (Apache-2.0). Nenhum recurso gráfico, texto ou código do XBLAH é incluído.
+CommunityToolkit.Mvvm (MIT), xUnit (Apache-2.0).
 Os ícones são geometrias simples desenhadas para o projeto (`SoundscapeApp.axaml`). Créditos completos em `THIRD-PARTY-NOTICES.md`.
 
 ## 6. Interface (Fase 6) — como foi implementada

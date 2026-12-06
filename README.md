@@ -20,7 +20,9 @@ other Source games and mods.
 - Detects Steam games automatically, or add any folder that contains a `gameinfo.txt`.
 - Follows the game's `gameinfo.txt` search paths, including VPK archives (and Garry's Mod addons), in engine order.
 - The sound index is cached and updated incrementally, so searching tens of thousands of files is instant.
-- Asset Browser: folders, search, extension filter, play, copy path, show in Explorer, drag a file onto a wave field.
+- Asset Browser: folders, search, extension filter, play, copy path, show in Explorer. Drag a file onto a wave field, or onto
+  the rule list and pick which rule should use it.
+- A soundscape shows where it is used as a nested one (`playsoundscape`), with a click to go there.
 - Reference checks for every wave: found, missing, found only in another installed game, duplicated (shows which
   copy the engine uses), unsupported format, invalid path.
 
@@ -40,15 +42,28 @@ other Source games and mods.
 - Mute, solo, per-rule gain, forcing one `rndwave` variant, firing a shot now, pitch scale, live update while editing,
   following the selection, a timeline, active and upcoming sounds, and an event log explaining what the simulated
   engine did and why.
+- Plays the game's DSP room effects, read from the game's own `scripts/dsp_presets.txt` (delays, reverb, diffusion, filters,
+  amplifier, LFO, envelope follower and modulated delay).
 - Decodes PCM 8/16/24/32-bit, float, MS-ADPCM, IMA-ADPCM and MP3, and honours the `cue`/`smpl` loop points that
   make a WAV loop in game.
+
+**Audio editor**
+- Open a long recording (drop a file, drag a sound from the Asset Browser, or use *Open sound*) and see its waveform.
+  The mouse wheel scrolls, Ctrl + wheel zooms at the pointer, and the middle button pans.
+- Select areas to cut into separate sounds, or split automatically on silence.
+- GoldWave-style loop question: a sound marked as a loop is saved with the `cue` and `smpl` markers the engine reads, so a
+  `playlooping` rule repeats it from the loop start to the end of the file.
+- Name each sound, choose or create its folder inside the game's `sound/` directory, and save 16-bit WAV files
+  (optionally mono). Existing files are only replaced after you confirm.
 
 ### What the preview is (and is not)
 
 The preview is a **local simulation of the soundscape rules**, ported from the engine source. It is not the game
-playing the sound. It does **not** simulate DSP room effects (`dsp`), occlusion, Doppler, sound mixers, or the real
-positions of the `env_soundscape` targets in your map: positions are placed around the listener at a distance you
-choose. To hear the final result, test in game. The status bar of the preview says this.
+playing the sound. The DSP room effects are a port of the engine's DSP code and have not been compared by ear with the
+game; some processors (pitch shifter, chorus, envelope and a few modulations) are not ported yet and pass the sound
+through. It does **not** simulate occlusion, Doppler, sound mixer groups, or the real positions of the `env_soundscape`
+targets in your map: positions are placed around the listener at a distance you choose. To hear the final result, test
+in game. The status bar of the preview says this.
 
 ## Download and install
 
@@ -100,8 +115,9 @@ Set `SSTOOL_AUDIO_TESTS=1` to also run the test that plays through the real audi
 | `SoundscapeTool.App` | Avalonia user interface (MVVM) |
 | `tests/` | Unit tests, a real-world corpus of soundscape files, and headless UI tests |
 
-How the original editor and the engine were studied, and every behaviour that was ported, is documented in
-[`docs/reverse-engineering`](docs/reverse-engineering/README.md).
+How the engine reads soundscapes, and every behaviour that was ported, is documented in
+[`docs/engine-behavior.md`](docs/engine-behavior.md). The platform choice is explained in
+[`docs/architecture-decisions.md`](docs/architecture-decisions.md).
 
 ## Licence
 

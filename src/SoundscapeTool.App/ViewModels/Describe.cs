@@ -5,7 +5,7 @@ using SoundscapeTool.Core.References;
 
 namespace SoundscapeTool.App.ViewModels;
 
-/// <summary>Plain-language readings of values as the engine interprets them (see docs/reverse-engineering/audio-playback.md).</summary>
+/// <summary>Plain-language readings of values as the engine interprets them (see docs/engine-behavior.md).</summary>
 public static class Describe
 {
     public static readonly IReadOnlyList<string> Positions = Enumerable.Range(0, 8).Select(i => i.ToString()).ToList();
