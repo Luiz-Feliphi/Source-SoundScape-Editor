@@ -148,7 +148,8 @@ public sealed class Mixer
 
     private void MixBlock(float[] buffer, int offset, int frames)
     {
-        Array.Clear(buffer, offset, frames * 2);
+        // Not Array.Clear: NAudio passes a byte[] aliased as float[], where it would count bytes and leave old audio behind.
+        buffer.AsSpan(offset, frames * 2).Clear();
         List<Voice>? finished = null;
         lock (_lock)
         {

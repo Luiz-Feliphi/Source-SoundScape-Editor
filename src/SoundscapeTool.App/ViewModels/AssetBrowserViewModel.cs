@@ -239,7 +239,11 @@ public sealed partial class AssetBrowserViewModel : ObservableObject
                 var files = new List<AssetEntry>();
                 foreach (var e in index.Search(null, ext, folder, shadowed))
                 {
-                    cts.Token.ThrowIfCancellationRequested();
+                    if (cts.IsCancellationRequested)
+                    {
+                        break; // superseded by a newer search; the continuation discards this result
+                    }
+
                     string rest = e.Path[folder.Length..];
                     int slash = rest.IndexOf('/');
                     if (slash >= 0)
