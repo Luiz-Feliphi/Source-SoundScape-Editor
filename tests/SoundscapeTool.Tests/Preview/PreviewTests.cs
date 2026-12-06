@@ -354,6 +354,23 @@ public class PreviewEngineTests
     }
 
     [Fact]
+    public void ActiveSoundsReportTheirDistanceAndTheLevelItCosts()
+    {
+        var rig = new Rig();
+        rig.Play($"\"s\" {{ \"playlooping\" {{ \"volume\" \"1\" \"position\" \"0\" \"soundlevel\" \"SNDLVL_70dB\" {Loop} }} \"playlooping\" {{ \"volume\" \"1\" \"wave\" \"amb.wav\" }} }}", "s", ListenerSetup.AllPositions(1000));
+        rig.Run(0.05);
+
+        var sounds = rig.Engine.Snapshot().Sounds;
+        var positioned = sounds.Single(x => !x.Ambient);
+        Assert.Equal(1000, positioned.Distance);
+        Assert.InRange(positioned.DistanceGain, 0.0001, 0.99);
+        Assert.Equal(EngineSpatializer.Gain(70, 1000), positioned.DistanceGain, 9);
+        var ambient = sounds.Single(x => x.Ambient);
+        Assert.Equal(12, ambient.Distance);
+        Assert.Equal(1, ambient.DistanceGain);
+    }
+
+    [Fact]
     public void RestartingForANewListenerStopsEverythingOfThePreviousRun()
     {
         // A 20 s one-shot: after a plain Start it would still be playing next to the next shot of the new run.

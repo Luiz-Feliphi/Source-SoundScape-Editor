@@ -54,7 +54,10 @@ public sealed record ActiveSound(
     double Duration,
     bool FileLoops,
     float Peak,
-    bool Audible);
+    bool Audible,
+    double Distance = 0,
+    double DistanceGain = 1,
+    double Wet = 0);
 
 /// <summary>A <c>playrandom</c> rule waiting for its next shot.</summary>
 public sealed record ScheduledRandom(SoundOrigin Origin, double NextPlayTime, Interval Time, int WaveCount, bool Ambient, bool RandomPosition, int PositionIndex);
@@ -284,7 +287,7 @@ public sealed class PreviewEngine : IDisposable
                 {
                     sounds.Add(new ActiveSound(v.Id, slot.Origin, slot.Wave, true, slot.AppliedVolume, slot.VolumeTarget, slot.Pitch,
                         slot.IsAmbient ? 0 : slot.SoundLevel, slot.PositionIndex, slot.IsAmbient, v.PositionSeconds, v.Clip.Duration,
-                        v.Loops, v.Peak, controls.Factor(slot.Origin) > 0));
+                        v.Loops, v.Peak, controls.Factor(slot.Origin) > 0, Distance(slot.IsAmbient, slot.Position), DistanceGain(slot.SoundLevel, slot.IsAmbient, slot.Position), v.DspMix));
                 }
             }
 
@@ -295,7 +298,7 @@ public sealed class PreviewEngine : IDisposable
                     var v = shot.Voice;
                     sounds.Add(new ActiveSound(v.Id, shot.Origin, shot.Wave, false, shot.Volume, shot.Volume, shot.Pitch,
                         shot.IsAmbient ? 0 : shot.SoundLevel, shot.PositionIndex, shot.IsAmbient, v.PositionSeconds, v.Clip.Duration,
-                        v.Loops, v.Peak, controls.Factor(shot.Origin) > 0));
+                        v.Loops, v.Peak, controls.Factor(shot.Origin) > 0, Distance(shot.IsAmbient, shot.Position), DistanceGain(shot.SoundLevel, shot.IsAmbient, shot.Position), v.DspMix));
                 }
             }
 
@@ -1055,6 +1058,13 @@ public sealed class PreviewEngine : IDisposable
         return EngineSpatializer.Compute(volume, soundLevel, position.Distance, position.Azimuth, fromPlayer: false,
             omni: EngineSpatializer.IsOmni(wave, clip.Channels == 2));
     }
+
+    /// <summary>Distance from the listener in game units; ambient sounds come from the player, 12 units away.</summary>
+    private double Distance(bool ambient, PositionSlot position) => ambient || !_listener.Spatialize ? 12 : position.Distance;
+
+    /// <summary>The distance attenuation alone (before the speaker panning), 0–1.</summary>
+    private double DistanceGain(int soundLevel, bool ambient, PositionSlot position) =>
+        ambient || !_listener.Spatialize ? 1 : EngineSpatializer.Gain(soundLevel, position.Distance);
 
     /// <summary><c>SND_GetDspMix</c> for a sound: ambient sounds come from the player (12 units away, level 0).</summary>
     private float WetShare(DspMixParams mix, int soundLevel, bool ambient, PositionSlot position, string wave)

@@ -158,6 +158,9 @@ public sealed partial class PreviewViewModel : ObservableObject, IDisposable
 
     public IReadOnlyList<int> PositionChoices { get; } = Enumerable.Range(0, 8).ToList();
 
+    /// <summary>The distance in other units, and what the console command's radius would be.</summary>
+    public string DistanceInfo => Describe.DistanceUnits(Distance, SelectedPreset.Id == "console");
+
     public bool ShowDistance => SelectedPreset.Id is "all" or "only" or "console";
 
     public bool ShowOnlyPosition => SelectedPreset.Id == "only";
@@ -184,6 +187,7 @@ public sealed partial class PreviewViewModel : ObservableObject, IDisposable
     partial void OnSelectedPresetChanged(ListenerPreset value)
     {
         OnPropertyChanged(nameof(ShowDistance));
+        OnPropertyChanged(nameof(DistanceInfo));
         OnPropertyChanged(nameof(ShowOnlyPosition));
         _main.Settings.ListenerPreset = value.Id;
         RestartIfPlaying();
@@ -192,6 +196,7 @@ public sealed partial class PreviewViewModel : ObservableObject, IDisposable
     partial void OnDistanceChanged(double value)
     {
         _main.Settings.ListenerDistance = value;
+        OnPropertyChanged(nameof(DistanceInfo));
         RestartIfPlaying();
     }
 
@@ -465,7 +470,7 @@ public sealed partial class PreviewViewModel : ObservableObject, IDisposable
             item.Source = string.Join(" › ", s.Origin.Chain.Count > 1 ? new[] { s.Origin.Soundscape, s.Origin.RuleKey } : new[] { s.Origin.RuleKey }) +
                           (s.Ambient ? " · ambient" : $" · position {s.PositionIndex}");
             item.Details = $"vol {s.EngineVolume:0.00}" + (s.FromLoopRule && Math.Abs(s.TargetVolume - s.EngineVolume) > 0.005 ? $" → {s.TargetVolume:0.00}" : string.Empty) +
-                           $" · pitch {s.Pitch}" + (s.Ambient ? string.Empty : $" · {s.SoundLevel} dB") + (s.FileLoops ? " · looped file" : string.Empty);
+                           $" · pitch {s.Pitch}" + (s.Ambient ? string.Empty : $" · {s.SoundLevel} dB") + (s.FileLoops ? " · looped file" : string.Empty) + Describe.Distance(s);
             item.Volume = s.EngineVolume;
             item.Progress = s.Duration > 0 ? (s.PositionSeconds % s.Duration) / s.Duration : 0;
             item.Meter = Math.Min(1, s.Peak);

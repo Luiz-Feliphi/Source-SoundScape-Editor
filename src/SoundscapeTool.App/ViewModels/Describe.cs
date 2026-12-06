@@ -227,6 +227,28 @@ public static class Describe
         return $"dsp_room {room} · dsp_player {player} · dsp_volume {EngineNumbers.Format(s.Volume)} · snd_soundmixer {s.SoundMixer} — {render}";
     }
 
+    /// <summary>Game units are inches: 12 per foot, about 39.37 per metre.</summary>
+    public static string DistanceUnits(double units, bool console)
+    {
+        string text = $"{EngineNumbers.Format(Math.Round(units, 1))} u = {units / 12:0.#} ft = {units / 39.3701:0.#} m";
+        return console ? text + $" · radius {units / Math.Sqrt(2):0.#}" : text;
+    }
+
+    /// <summary>What distance does to one playing sound: where it is, how much level it loses, how much goes to the room effect.</summary>
+    public static string Distance(SoundscapeTool.Preview.ActiveSound s)
+    {
+        if (s.Ambient)
+        {
+            return " · ambient (no distance)" + Wet(s);
+        }
+
+        double db = s.DistanceGain > 0 ? 20 * Math.Log10(s.DistanceGain) : double.NegativeInfinity;
+        string loss = double.IsNegativeInfinity(db) ? "silent at this distance" : $"{db:0.#} dB";
+        return $" · {EngineNumbers.Format(Math.Round(s.Distance))} u ({s.Distance / 12:0.#} ft) · distance {loss}" + Wet(s);
+    }
+
+    private static string Wet(SoundscapeTool.Preview.ActiveSound s) => s.Wet > 0 ? $" · room {s.Wet:P0}" : string.Empty;
+
     public static string Dsp(string? v)
     {
         if (v is null)

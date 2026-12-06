@@ -387,6 +387,7 @@
                   <StackPanel Orientation="Horizontal" IsVisible="{Binding ShowDistance}" Margin="8,0,0,0" VerticalAlignment="Center" ToolTip.Tip="Distance from the listener to each position, in game units">
                     <TextBlock Text="Distance" Classes="muted" VerticalAlignment="Center" Margin="0,0,4,0" />
                     <NumericUpDown Value="{Binding Distance}" Minimum="0" Maximum="20000" Increment="32" FormatString="0" Width="120" />
+                    <TextBlock Text="{Binding DistanceInfo}" Classes="muted" FontSize="11" VerticalAlignment="Center" Margin="6,0,0,0" ToolTip.Tip="Game units are inches. A sound's level drops with distance according to its soundlevel; sounds without a soundlevel (and ambient ones) do not lose level." />
                   </StackPanel>
                   <TextBlock Text="Volume" Classes="muted" VerticalAlignment="Center" Margin="14,0,4,0" />
                   <Slider Value="{Binding MasterVolume}" Minimum="0" Maximum="1" Width="90" VerticalAlignment="Center" ToolTip.Tip="Master volume of the preview" />
