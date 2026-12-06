@@ -9,7 +9,7 @@ public class ScriptCompletionTests
         ScriptCompletion.Analyze(marked.Replace("|", string.Empty), marked.IndexOf('|'));
 
     private static IReadOnlyList<Suggestion> Suggest(string marked) => ScriptCompletion.Suggest(
-        At(marked)!, q => new[] { "ambient/water/wave1.wav" }.Where(w => w.Contains(q)), new[] { "test.one" });
+        At(marked)!, SnippetCatalog.Builtin(), q => new[] { "ambient/water/wave1.wav" }.Where(w => w.Contains(q)), new[] { "test.one" });
 
     private static IEnumerable<string> Labels(string marked) => Suggest(marked).Select(s => s.Label);
 
@@ -44,5 +44,56 @@ public class ScriptCompletionTests
     {
         const string text = "\"a\"\n{\n// }\n\"k\" \"}\"\n}";
         Assert.Equal(new[] { (4, text.Length) }, ScriptCompletion.Blocks(text));
+    }
+
+    [Fact]
+    public void Community_files_add_replace_and_disable_snippets()
+    {
+        var catalog = SnippetCatalog.Builtin();
+        catalog.AddJson("""
+            { // comments and trailing commas are fine
+              "snippets": [
+                { "label": "water-loop", "scope": "soundscape", "body": ["\"playlooping\"", "{", "}"], },
+                { "id": "playrandom/pitch", "label": "pitch", "scope": "playrandom", "body": "\"pitch\"\t\"90,110$0\"" },
+                { "id": "soundscape/soundmixer", "disabled": true },
+              ],
+              "values": [ { "key": "volume", "scope": "playlooping", "items": ["0.3"] } ]
+            }
+            """, "mine.json");
+
+        Assert.True(catalog.Problems.Count == 0, string.Join("; ", catalog.Problems));
+        var inSoundscape = catalog.ForScope("soundscape").Select(s => s.Label).ToList();
+        Assert.Contains("water-loop", inSoundscape);
+        Assert.DoesNotContain("soundmixer", inSoundscape);
+        Assert.Equal("\"pitch\"	\"90,110$0\"", catalog.ForScope("playrandom").Single(s => s.Label == "pitch").Insert);
+        Assert.Contains("0.3", catalog.ForValue("volume", "playlooping").Select(v => v.Label));
+        Assert.DoesNotContain("0.3", catalog.ForValue("volume", "playrandom").Select(v => v.Label));
+    }
+
+    [Fact]
+    public void A_broken_file_is_reported_and_does_not_hide_the_rest()
+    {
+        string folder = Path.Combine(Path.GetTempPath(), "sstool-snippets-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(folder);
+        File.WriteAllText(Path.Combine(folder, "a-broken.json"), "{ \"snippets\": [ { \"label\": ");
+        File.WriteAllText(Path.Combine(folder, "b-partial.json"), "{ \"snippets\": [ { \"label\": \"x\" }, { \"label\": \"ok\", \"body\": \"ok\" } ] }");
+
+        var catalog = SnippetCatalog.Load(folder);
+
+        Assert.Equal(2, catalog.Problems.Count);
+        Assert.Contains("a-broken.json", catalog.Problems[0]);
+        Assert.Contains(catalog.ForScope("soundscape"), s => s.Label == "ok");
+        Assert.Contains(catalog.ForScope("soundscape"), s => s.Label == "playlooping");
+        Assert.NotEqual(SnippetCatalog.Signature(folder), SnippetCatalog.Signature(null));
+        Directory.Delete(folder, true);
+    }
+
+    [Fact]
+    public void The_example_file_written_for_users_is_valid()
+    {
+        var catalog = new SnippetCatalog();
+        catalog.AddJson(SnippetCatalog.ExampleFile, "example");
+        Assert.True(catalog.Problems.Count == 0, string.Join("; ", catalog.Problems));
+        Assert.Contains(catalog.ForScope("soundscape"), s => s.Label == "water-loop" && s.Insert.Contains("$0"));
     }
 }

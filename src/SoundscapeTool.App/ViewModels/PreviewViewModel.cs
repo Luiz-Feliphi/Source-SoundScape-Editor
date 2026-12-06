@@ -81,6 +81,7 @@ public sealed partial class PreviewViewModel : ObservableObject, IDisposable
     private PreviewEngine? _subscribed;
     private CancellationTokenSource? _startCts;
     private DispatcherTimer? _liveTimer;
+    private DispatcherTimer? _listenerTimer;
     private double _lastTime = -1;
 
     [ObservableProperty]
@@ -297,7 +298,7 @@ public sealed partial class PreviewViewModel : ObservableObject, IDisposable
     }
 
     /// <summary>Starts (or switches to) a soundscape. Files are decoded in the background first.</summary>
-    public async Task StartAsync(Soundscape? soundscape, bool restart)
+    public async Task StartAsync(Soundscape? soundscape, bool restart, bool fresh = false)
     {
         if (soundscape is null)
         {
@@ -337,7 +338,15 @@ public sealed partial class PreviewViewModel : ObservableObject, IDisposable
         }
 
         engine.SetPitchScale(PitchScale);
-        engine.Start(program, listener);
+        if (fresh)
+        {
+            engine.Restart(program, listener);
+        }
+        else
+        {
+            engine.Start(program, listener);
+        }
+
         _audio.Resume();
         IsPlaying = true;
         IsPaused = false;
@@ -372,12 +381,27 @@ public sealed partial class PreviewViewModel : ObservableObject, IDisposable
         }
     }
 
+    /// <summary>
+    /// The listener changed (preset, distance, position): start over with the new setup instead of switching soundscapes,
+    /// which would let the old sounds fade out and finish next to the new ones. Waits for the value to settle.
+    /// </summary>
     private void RestartIfPlaying()
     {
-        if (IsPlaying)
+        if (!IsPlaying)
         {
-            _ = StartAsync(_main.Library.Find(PlayingName), restart: false);
+            return;
         }
+
+        _listenerTimer?.Stop();
+        _listenerTimer = new DispatcherTimer(TimeSpan.FromMilliseconds(250), DispatcherPriority.Background, (sender, args) =>
+        {
+            ((DispatcherTimer)sender!).Stop();
+            if (IsPlaying)
+            {
+                _ = StartAsync(_main.Library.Find(PlayingName), restart: false, fresh: true);
+            }
+        });
+        _listenerTimer.Start();
     }
 
     public void SetMuted(KvNode rule, bool muted) => Engine()?.SetMuted(rule, muted);

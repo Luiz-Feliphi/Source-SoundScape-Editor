@@ -16,6 +16,9 @@ public static class AppPaths
     public static string CacheDirectory { get; } = Home is not null ? Path.Combine(Home, "cache") :
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SoundscapeTool", "cache");
 
+    /// <summary>Where users and the community drop snippet files (see docs/snippets.md).</summary>
+    public static string SnippetsDirectory => Path.Combine(ConfigDirectory, "snippets");
+
     public static bool IsPortable => Home is not null;
 
     private static string? ResolveHome()

@@ -171,6 +171,22 @@ public sealed class PreviewEngine : IDisposable
     public void Start(Soundscape soundscape, SoundscapeLibrary? library, ListenerSetup listener) =>
         Start(PreviewProgram.Build(soundscape, library), listener);
 
+    /// <summary>
+    /// Starts the program from scratch for a changed listener (distance, positions): every sound of the previous run stops
+    /// at once, and loops begin at their full volume. Unlike <see cref="Start(PreviewProgram, ListenerSetup)"/> nothing of
+    /// the old run keeps playing next to the new one.
+    /// </summary>
+    public void Restart(PreviewProgram program, ListenerSetup listener) => _commands.Enqueue(() =>
+    {
+        StopNow();
+        StartNewSoundscape(program, listener);
+        foreach (var slot in _loops)
+        {
+            slot.VolumeCurrent = slot.VolumeTarget;
+            UpdateLoopingSound(slot);
+        }
+    });
+
     /// <summary>Loads every wave the program can play into the cache. Call on a background thread before <see cref="Start(PreviewProgram, ListenerSetup)"/>.</summary>
     public IReadOnlyList<ClipResult> Preload(PreviewProgram program, CancellationToken ct = default)
     {

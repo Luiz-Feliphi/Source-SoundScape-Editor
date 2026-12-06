@@ -1,8 +1,12 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 
   <ItemGroup>
     <ProjectReference Include="..\SoundscapeTool.KeyValues\SoundscapeTool.KeyValues.csproj" />
     <ProjectReference Include="..\SoundscapeTool.SourceFs\SoundscapeTool.SourceFs.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="Editing\builtin-snippets.json" LogicalName="builtin-snippets.json" />
   </ItemGroup>
 
   <PropertyGroup>

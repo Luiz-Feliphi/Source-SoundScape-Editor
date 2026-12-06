@@ -95,6 +95,8 @@
           <MenuItem Header="Add playsoundscape" Command="{Binding AddNestedCommand}" />
           <MenuItem Header="Duplicate rule" Command="{Binding DuplicateRuleCommand}" />
           <MenuItem Header="Delete rule" Command="{Binding RemoveRuleCommand}" />
+          <Separator />
+          <MenuItem Header="Open snippets folder…" Command="{Binding OpenSnippetsFolderCommand}" />
           <MenuItem Header="Move rule up" Command="{Binding MoveRuleUpCommand}" />
           <MenuItem Header="Move rule down" Command="{Binding MoveRuleDownCommand}" />
         </MenuItem>

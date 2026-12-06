@@ -250,6 +250,37 @@ public class PreviewEngineTests
     }
 
     [Fact]
+    public void RestartingForANewListenerStopsEverythingOfThePreviousRun()
+    {
+        // A 20 s one-shot: after a plain Start it would still be playing next to the next shot of the new run.
+        const string script = "\"s\" { \"playrandom\" { \"time\" \"1,1\" \"volume\" \"1\" \"pitch\" \"100\" \"rndwave\" { \"wave\" \"long.wav\" } } }";
+        var rig = new Rig(_ => TestWaves.Pcm16(44100 * 20));
+        var parsed = SoundscapeScript.Parse(script);
+        var program = PreviewProgram.Build(parsed.Find("s")!, new SoundscapeLibrary(new[] { parsed }));
+        rig.Engine.Start(program, ListenerSetup.ConsoleCommand());
+        rig.Run(2);
+        Assert.NotEmpty(rig.Engine.Snapshot().Sounds);
+
+        rig.Engine.Restart(program, ListenerSetup.AllPositions(500));
+        rig.Run(0.05);
+
+        Assert.Empty(rig.Engine.Snapshot().Sounds);
+        Assert.Contains(rig.Events, e => e.Kind == PreviewEventKind.Stopped);
+    }
+
+    [Fact]
+    public void RestartingStartsLoopsAtFullVolumeWithoutAFadeIn()
+    {
+        var rig = new Rig();
+        var parsed = SoundscapeScript.Parse($"\"s\" {{ \"playlooping\" {{ \"volume\" \"0.6\" {Loop} }} }}");
+        var program = PreviewProgram.Build(parsed.Find("s")!, new SoundscapeLibrary(new[] { parsed }));
+        rig.Engine.Restart(program, ListenerSetup.ConsoleCommand());
+        rig.Run(0.05);
+
+        Assert.Equal(0.6, Assert.Single(rig.Engine.Snapshot().Sounds).EngineVolume, 6);
+    }
+
+    [Fact]
     public void LoopRuleWithANonLoopingFileRestartsOnlyWhileFading()
     {
         var rig = new Rig(_ => TestWaves.Pcm16(22050));

@@ -617,9 +617,52 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     /// <summary>Suggestions for the text editor, using the selected game's sounds and the open soundscapes.</summary>
     public IReadOnlyList<Suggestion> Complete(CompletionContext context) => ScriptCompletion.Suggest(
         context,
+        CurrentSnippets(),
         query => Game.ActiveIndex?.Search(query, folderPrefix: AssetIndex.SoundFolder)
             .Where(e => e.Extension is ".wav" or ".mp3").Select(e => e.SoundPath) ?? Enumerable.Empty<string>(),
         AllSoundscapeNames());
+
+    private SnippetCatalog? _snippets;
+    private string _snippetSignature = "?";
+
+    /// <summary>Built-in snippets plus the community's JSON files; reloaded by itself when those files change.</summary>
+    private SnippetCatalog CurrentSnippets()
+    {
+        string signature = SnippetCatalog.Signature(AppPaths.SnippetsDirectory);
+        if (_snippets is null || signature != _snippetSignature)
+        {
+            _snippets = SnippetCatalog.Load(AppPaths.SnippetsDirectory);
+            _snippetSignature = signature;
+            if (_snippets.Problems.Count > 0)
+            {
+                StatusText = "Snippets: " + _snippets.Problems[0] + (_snippets.Problems.Count > 1 ? $" (+{_snippets.Problems.Count - 1} more)" : string.Empty);
+            }
+        }
+
+        return _snippets;
+    }
+
+    /// <summary>Opens the folder where snippet files go, creating it with an example the first time.</summary>
+    [RelayCommand]
+    private void OpenSnippetsFolder()
+    {
+        string folder = AppPaths.SnippetsDirectory;
+        Directory.CreateDirectory(folder);
+        string example = Path.Combine(folder, "my-snippets.json");
+        if (Directory.GetFiles(folder, "*.json").Length == 0)
+        {
+            File.WriteAllText(example, SnippetCatalog.ExampleFile);
+        }
+
+        try
+        {
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(folder) { UseShellExecute = true });
+        }
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException)
+        {
+            StatusText = $"Snippets folder: {folder}";
+        }
+    }
 
     private void RevealNode(ScriptDocument doc, KvNode node)
     {
