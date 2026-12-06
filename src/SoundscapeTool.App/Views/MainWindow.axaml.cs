@@ -158,8 +158,10 @@ public partial class MainWindow : Window, IDialogs
     /// <summary>Collapses hidden panels' grid tracks (remembering their size) so the editor takes the room.</summary>
     private void ApplyVisibility()
     {
-        if (Vm is not { } vm)
+        if (Vm is not { } vm || _inAudioEditorSession)
         {
+            // The Audio editor session has taken over these tracks; applying the preference now would fight it.
+            // OnLeftTabChanged calls this itself, with the up-to-date preference, the moment the session ends.
             return;
         }
 
@@ -215,7 +217,7 @@ public partial class MainWindow : Window, IDialogs
             return;
         }
 
-        if (vm.ShowLeft && _narrowLeftWidth is null)
+        if (vm.ShowLeft && !_inAudioEditorSession)
         {
             vm.Settings.LeftPanelWidth = BodyGrid.ColumnDefinitions[0].ActualWidth;
         }
@@ -296,10 +298,13 @@ public partial class MainWindow : Window, IDialogs
     public void ShowAudioEditor() => LeftTabs.SelectedIndex = AudioEditorTab;
 
     private const int AudioEditorTab = 2;
-    private const double AudioEditorWidth = 640;
-    private double? _narrowLeftWidth;
+    private bool _inAudioEditorSession;
 
-    /// <summary>The waveform needs room: the left panel widens while the Audio editor tab is shown and goes back afterwards.</summary>
+    /// <summary>
+    /// The Audio editor is its own editing session, unrelated to the soundscape rules, the Properties panel or the
+    /// Audio preview panel: while its tab is shown, it takes over their room instead of sharing it. Leaving the tab
+    /// restores whatever layout (hidden panels included) was in effect before.
+    /// </summary>
     private void OnLeftTabChanged(object? sender, SelectionChangedEventArgs e)
     {
         if (e.Source != LeftTabs)
@@ -307,25 +312,22 @@ public partial class MainWindow : Window, IDialogs
             return;
         }
 
-        var column = BodyGrid.ColumnDefinitions[0];
+        var columns = BodyGrid.ColumnDefinitions;
         if (LeftTabs.SelectedIndex == AudioEditorTab)
         {
-            if (_narrowLeftWidth is null && column.Width.Value >= 1)
-            {
-                _narrowLeftWidth = column.Width.Value;
-                if (column.Width.Value < AudioEditorWidth)
-                {
-                    column.Width = new GridLength(AudioEditorWidth);
-                }
-            }
+            _inAudioEditorSession = true;
+            columns[0].Width = new GridLength(1, GridUnitType.Star);
+            columns[1].Width = new GridLength(0);
+            columns[2].Width = new GridLength(0);
+            columns[3].Width = new GridLength(0);
+            columns[4].Width = new GridLength(0);
         }
-        else if (_narrowLeftWidth is { } narrow)
+        else if (_inAudioEditorSession)
         {
-            _narrowLeftWidth = null;
-            if (column.Width.Value >= 1)
-            {
-                column.Width = new GridLength(narrow);
-            }
+            _inAudioEditorSession = false;
+            columns[0].Width = new GridLength(0); // so SetTrack below sees it as collapsed and restores its real width
+            columns[2].Width = new GridLength(1, GridUnitType.Star);
+            ApplyVisibility();
         }
     }
 
@@ -486,6 +488,14 @@ public partial class MainWindow : Window, IDialogs
         }
     }
 
+    private void OnReferenceDoubleTapped(object? sender, TappedEventArgs e)
+    {
+        if (Vm?.ReferenceLibrary.SelectedEntry is { } entry)
+        {
+            Vm.ReferenceLibrary.InsertCommand.Execute(entry);
+        }
+    }
+
     private void OnProblemDoubleTapped(object? sender, TappedEventArgs e)
     {
         if (sender is ListBox { SelectedItem: DiagnosticItem d })
@@ -529,12 +539,16 @@ public partial class MainWindow : Window, IDialogs
 
     // ------------------------------------------------------------------ IDialogs
 
-    public async Task<IReadOnlyList<string>> OpenFilesAsync(string title)
+    public async Task<IReadOnlyList<string>> OpenFilesAsync(string title, bool allowMultiple = true, string? startingFolder = null)
     {
+        var start = startingFolder is not null && Directory.Exists(startingFolder)
+            ? await StorageProvider.TryGetFolderFromPathAsync(startingFolder)
+            : null;
         var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
         {
             Title = title,
-            AllowMultiple = true,
+            AllowMultiple = allowMultiple,
+            SuggestedStartLocation = start,
             FileTypeFilter = title.Contains("sound", StringComparison.OrdinalIgnoreCase) && !title.Contains("soundscape", StringComparison.OrdinalIgnoreCase)
                 ? new[] { new FilePickerFileType("Sounds") { Patterns = new[] { "*.wav", "*.mp3" } }, FilePickerFileTypes.All }
                 : new[]

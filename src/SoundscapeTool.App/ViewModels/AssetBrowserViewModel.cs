@@ -3,6 +3,7 @@ using System.Diagnostics;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using SoundscapeTool.App.Services;
+using SoundscapeTool.SourceFs.Archives;
 using SoundscapeTool.SourceFs.Indexing;
 using SoundscapeTool.SourceFs.Installations;
 
@@ -97,6 +98,10 @@ public sealed partial class AssetBrowserViewModel : ObservableObject
     [ObservableProperty]
     private bool _includeShadowed;
 
+    /// <summary>Hides sounds packed in a VPK/GMA, showing only loose files under the game's own <c>sound/</c> folder.</summary>
+    [ObservableProperty]
+    private bool _onlyLooseFiles;
+
     public AssetBrowserViewModel(MainViewModel main, GameService game, AudioService audio)
     {
         _main = main;
@@ -162,6 +167,8 @@ public sealed partial class AssetBrowserViewModel : ObservableObject
 
     partial void OnIncludeShadowedChanged(bool value) => Refresh();
 
+    partial void OnOnlyLooseFilesChanged(bool value) => Refresh();
+
     partial void OnCurrentFolderChanged(string value)
     {
         Breadcrumbs.Clear();
@@ -223,13 +230,15 @@ public sealed partial class AssetBrowserViewModel : ObservableObject
         string? ext = Extension == "All" ? null : Extension;
         string folder = CurrentFolder;
         bool shadowed = IncludeShadowed;
+        bool onlyLoose = OnlyLooseFiles;
         RefreshTask = Task.Run(() =>
         {
             var result = new List<AssetItem>();
             int total;
             if (text.Length > 0)
             {
-                var matches = index.Search(text, ext, AssetIndex.SoundFolder, shadowed).Take(MaxResults + 1).ToList();
+                var matches = index.Search(text, ext, AssetIndex.SoundFolder, shadowed)
+                    .Where(e => !onlyLoose || e.ContainerKind == ArchiveKind.Directory).Take(MaxResults + 1).ToList();
                 total = matches.Count;
                 result.AddRange(matches.Take(MaxResults).OrderBy(m => m.Path, StringComparer.Ordinal).Select(m => AssetItem.File(m, showPath: true)));
             }
@@ -239,6 +248,11 @@ public sealed partial class AssetBrowserViewModel : ObservableObject
                 var files = new List<AssetEntry>();
                 foreach (var e in index.Search(null, ext, folder, shadowed))
                 {
+                    if (onlyLoose && e.ContainerKind != ArchiveKind.Directory)
+                    {
+                        continue;
+                    }
+
                     if (cts.IsCancellationRequested)
                     {
                         break; // superseded by a newer search; the continuation discards this result

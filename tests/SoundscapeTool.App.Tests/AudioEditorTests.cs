@@ -59,21 +59,32 @@ public sealed class AudioEditorTests
     }
 
     [AvaloniaFact]
-    public void The_audio_editor_tab_sits_after_assets_and_widens_the_panel()
+    public void The_audio_editor_tab_sits_after_assets_and_takes_over_the_window()
     {
         var (window, vm, _, _) = Open(withGame: false);
         var tabs = window.FindControl<TabControl>("LeftTabs")!;
-        Assert.Equal(new[] { "Soundscapes", "Assets", "Audio editor" }, tabs.Items.OfType<TabItem>().Select(t => t.Header?.ToString()));
+        Assert.Equal(new[] { "Soundscapes", "Assets", "Audio editor", "Reference" }, tabs.Items.OfType<TabItem>().Select(t => t.Header?.ToString()));
 
         var grid = window.FindControl<Grid>("BodyGrid")!;
         double before = grid.ColumnDefinitions[0].Width.Value;
+        Assert.True(vm.ShowRight); // Properties panel starts visible, to prove the session hides it even though it was on.
+
         tabs.SelectedIndex = 2;
         Avalonia.Threading.Dispatcher.UIThread.RunJobs();
-        Assert.True(grid.ColumnDefinitions[0].Width.Value >= 600);
+
+        // The Audio editor is its own session: it takes the room of the rules, Properties and Audio preview panels.
+        Assert.Equal(GridUnitType.Star, grid.ColumnDefinitions[0].Width.GridUnitType);
+        Assert.Equal(0, grid.ColumnDefinitions[1].Width.Value);
+        Assert.Equal(0, grid.ColumnDefinitions[2].Width.Value);
+        Assert.Equal(0, grid.ColumnDefinitions[3].Width.Value);
+        Assert.Equal(0, grid.ColumnDefinitions[4].Width.Value);
 
         tabs.SelectedIndex = 0;
         Avalonia.Threading.Dispatcher.UIThread.RunJobs();
         Assert.Equal(before, grid.ColumnDefinitions[0].Width.Value);
+        Assert.Equal(GridUnitType.Star, grid.ColumnDefinitions[2].Width.GridUnitType);
+        Assert.True(vm.ShowRight); // Restored: the panel was on before the session and still is after.
+        Assert.True(grid.ColumnDefinitions[4].Width.Value >= 1);
         window.Close();
     }
 

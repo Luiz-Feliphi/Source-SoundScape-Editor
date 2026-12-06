@@ -68,32 +68,32 @@ public sealed partial class SoundscapeItem : ObservableObject
 
     public string Name => Soundscape.Name;
 
-    public string Summary
+    public string Summary => SummaryOf(Soundscape);
+
+    /// <summary>"2 loop · 1 random" style summary of a soundscape's rules, shared with the Reference tab.</summary>
+    public static string SummaryOf(Soundscape soundscape)
     {
-        get
+        var rules = soundscape.Rules;
+        int loops = rules.Count(r => r is LoopingRule);
+        int randoms = rules.Count(r => r is RandomRule);
+        int nested = rules.Count(r => r is NestedRule);
+        var parts = new List<string>();
+        if (loops > 0)
         {
-            var rules = Soundscape.Rules;
-            int loops = rules.Count(r => r is LoopingRule);
-            int randoms = rules.Count(r => r is RandomRule);
-            int nested = rules.Count(r => r is NestedRule);
-            var parts = new List<string>();
-            if (loops > 0)
-            {
-                parts.Add($"{loops} loop");
-            }
-
-            if (randoms > 0)
-            {
-                parts.Add($"{randoms} random");
-            }
-
-            if (nested > 0)
-            {
-                parts.Add($"{nested} nested");
-            }
-
-            return parts.Count == 0 ? "empty" : string.Join(" · ", parts);
+            parts.Add($"{loops} loop");
         }
+
+        if (randoms > 0)
+        {
+            parts.Add($"{randoms} random");
+        }
+
+        if (nested > 0)
+        {
+            parts.Add($"{nested} nested");
+        }
+
+        return parts.Count == 0 ? "empty" : string.Join(" · ", parts);
     }
 
     public void Refresh()

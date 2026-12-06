@@ -12,7 +12,8 @@ the NuGet package metadata of the exact versions used.
 | CommunityToolkit.Mvvm | 8.4.0 | MIT | © .NET Foundation and Contributors | View models |
 | NAudio.Core / NAudio.Wasapi / NAudio.WinMM | 2.2.1 | MIT | © Mark Heath | Audio output, ADPCM decoding |
 | NLayer | 3.0.1 | MIT | © Mark Heath and contributors | MP3 decoding |
-| SkiaSharp (via Avalonia) | 2.88.9 | MIT; native Skia is BSD-3-Clause | © Microsoft Corporation; Skia © Google | Rendering |
+| SkiaSharp (via Avalonia.Svg.Skia) | 3.116.1 | MIT; native Skia is BSD-3-Clause | © Microsoft Corporation; Skia © Google | Rendering |
+| Avalonia.Svg.Skia (+ Svg.Skia, Svg.Model, Svg.Custom) | 11.3.0 / 3.0.2 | MIT | © Wiesław Šoltés | Renders the toolbar's own `.svg` icons |
 | HarfBuzzSharp (via Avalonia) | 8.3.1.1 | MIT; native HarfBuzz is "Old MIT" | © Microsoft Corporation; HarfBuzz authors | Text shaping |
 | Avalonia.Angle.Windows.Natives (via Avalonia) | — | BSD-3-Clause (ANGLE) | © The ANGLE Project Authors | GPU backend on Windows |
 | MicroCom.Runtime (via Avalonia) | 0.11.0 | MIT | © Nikita Tsukanov | Native interop |

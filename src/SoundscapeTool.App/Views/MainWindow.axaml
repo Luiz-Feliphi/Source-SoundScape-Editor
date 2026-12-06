@@ -3,6 +3,7 @@
         xmlns:vm="using:SoundscapeTool.App.ViewModels"
         xmlns:c="using:SoundscapeTool.App.Controls"
         xmlns:ae="using:AvaloniaEdit"
+        xmlns:svg="using:Avalonia.Svg.Skia"
         x:Class="SoundscapeTool.App.Views.MainWindow"
         x:DataType="vm:MainViewModel"
         Title="{Binding WindowTitle}"
@@ -177,7 +178,7 @@
               <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Spacing="2" Margin="0,0,0,6">
                 <Button Classes="tool" ToolTip.Tip="New file (Ctrl+N)" Command="{Binding NewFileCommand}"><PathIcon Data="{StaticResource IconFile}" /></Button>
                 <Button Classes="tool" ToolTip.Tip="Open files (Ctrl+O)" Command="{Binding OpenFileCommand}"><PathIcon Data="{StaticResource IconFolder}" /></Button>
-                <Button Classes="tool" ToolTip.Tip="New soundscape" Command="{Binding AddSoundscapeCommand}"><PathIcon Data="{StaticResource IconAdd}" /></Button>
+                <Button Classes="tool" ToolTip.Tip="New soundscape" Command="{Binding AddSoundscapeCommand}"><svg:Svg Path="avares://SoundscapeTool/Assets/icon-addSoundSP.svg" Width="16" Height="16" Stretch="Uniform" /></Button>
                 <Button Classes="tool" ToolTip.Tip="Duplicate soundscape" Command="{Binding DuplicateSoundscapeCommand}"><PathIcon Data="{StaticResource IconCopy}" /></Button>
                 <Button Classes="tool" ToolTip.Tip="Delete soundscape" Command="{Binding RemoveSoundscapeCommand}"><PathIcon Data="{StaticResource IconRemove}" /></Button>
               </StackPanel>
@@ -260,6 +261,8 @@
               <StackPanel DockPanel.Dock="Bottom" Spacing="4" Margin="0,6,0,0">
                 <TextBlock Text="{Binding ResultInfo}" Classes="muted" FontSize="11" />
                 <CheckBox Content="Include copies hidden by search order" IsChecked="{Binding IncludeShadowed}" FontSize="11" />
+                <CheckBox Content="Only loose files (hide VPK/GMA sounds)" IsChecked="{Binding OnlyLooseFiles}" FontSize="11"
+                          ToolTip.Tip="Shows only sounds under the game's own sound/ folder on disk, hiding anything packed in a VPK or GMA archive" />
                 <WrapPanel>
                   <Button Classes="tool" ToolTip.Tip="Play" Command="{Binding PlayCommand}"><PathIcon Data="{StaticResource IconPlay}" /></Button>
                   <Button Classes="tool" ToolTip.Tip="Stop" Command="{Binding StopPlaybackCommand}"><PathIcon Data="{StaticResource IconStop}" /></Button>
@@ -289,9 +292,10 @@
 
           <TabItem Header="Audio editor">
             <ScrollViewer HorizontalScrollBarVisibility="Disabled">
-              <Grid x:Name="AudioDropZone" DragDrop.AllowDrop="True" Background="Transparent" DataContext="{Binding AudioEditor}" x:DataType="vm:AudioEditorViewModel" Margin="8" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto">
+              <Grid x:Name="AudioDropZone" DragDrop.AllowDrop="True" Background="Transparent" DataContext="{Binding AudioEditor}" x:DataType="vm:AudioEditorViewModel" Margin="8"
+                    RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto" ColumnDefinitions="3*,16,2*">
                 <!-- file -->
-                <Grid Grid.Row="0" ColumnDefinitions="Auto,*" Margin="0,0,0,6">
+                <Grid Grid.Row="0" Grid.ColumnSpan="3" ColumnDefinitions="Auto,*" Margin="0,0,0,6">
                   <Button Classes="accent" Content="Open sound…" Command="{Binding OpenFileCommand}" ToolTip.Tip="WAV or MP3. You can also drop a file here or drag one from the Assets tab." />
                   <StackPanel Grid.Column="1" Margin="10,0,0,0" VerticalAlignment="Center">
                     <TextBlock Text="{Binding FileName}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" IsVisible="{Binding HasClip}" />
@@ -299,7 +303,7 @@
                   </StackPanel>
                 </Grid>
 
-                <Border Grid.Row="1" IsVisible="{Binding HasNoClip}" BorderBrush="{StaticResource BorderBrushSoft}" BorderThickness="2" CornerRadius="8" Height="170" Margin="0,0,0,8">
+                <Border Grid.Row="1" Grid.ColumnSpan="3" IsVisible="{Binding HasNoClip}" BorderBrush="{StaticResource BorderBrushSoft}" BorderThickness="2" CornerRadius="8" Height="170" Margin="0,0,0,8">
                   <StackPanel VerticalAlignment="Center" Spacing="4">
                     <PathIcon Data="{StaticResource IconSpeaker}" Width="28" Height="28" Foreground="{StaticResource MutedBrush}" />
                     <TextBlock Text="Drop a long recording here" HorizontalAlignment="Center" FontSize="15" FontWeight="SemiBold" />
@@ -307,8 +311,8 @@
                   </StackPanel>
                 </Border>
 
-                <!-- waveform -->
-                <StackPanel Grid.Row="2" IsVisible="{Binding HasClip}" Spacing="4" Margin="0,0,0,8">
+                <!-- waveform: left column, spans the rows of the three panels on the right -->
+                <StackPanel Grid.Row="2" Grid.RowSpan="3" Grid.Column="0" IsVisible="{Binding HasClip}" Spacing="4" Margin="0,0,0,8">
                   <WrapPanel>
                     <Button Classes="tool" ToolTip.Tip="Play the selection (or from the cursor)" Command="{Binding PlayCommand}"><PathIcon Data="{StaticResource IconPlay}" Foreground="{StaticResource OkBrush}" /></Button>
                     <Button Classes="tool" ToolTip.Tip="Stop" Command="{Binding StopCommand}"><PathIcon Data="{StaticResource IconStop}" /></Button>
@@ -319,7 +323,7 @@
                     <Button Classes="tool" Content="Zoom selection" Click="OnWaveZoomSelection" />
                     <TextBlock Text="Wheel scrolls · Ctrl + wheel zooms · middle button pans" Classes="muted" FontSize="11" VerticalAlignment="Center" Margin="8,0,0,0" />
                   </WrapPanel>
-                  <c:WaveformControl x:Name="Waveform" Height="190" />
+                  <c:WaveformControl x:Name="Waveform" Height="320" />
                   <ScrollBar x:Name="WaveScroll" Orientation="Horizontal" AllowAutoHide="False" Scroll="OnWaveScroll" />
                   <Grid ColumnDefinitions="*,Auto">
                     <TextBlock Text="{Binding SelectionText}" VerticalAlignment="Center" FontFamily="Cascadia Mono,Consolas,monospace" FontSize="12" />
@@ -327,43 +331,43 @@
                       <Button Classes="accent" Content="Add as sound" Command="{Binding AddSelectionCommand}" ToolTip.Tip="Turn the selection into a sound; you will be asked whether it loops" />
                     </WrapPanel>
                   </Grid>
+
+                  <!-- find sounds -->
+                  <Expander Header="Find sounds automatically (split on silence)" Margin="0,8,0,0" HorizontalAlignment="Stretch">
+                    <StackPanel Spacing="6" Margin="0,6,0,0">
+                      <Grid ColumnDefinitions="130,*,70">
+                        <TextBlock Text="Silence below" VerticalAlignment="Center" />
+                        <Slider Grid.Column="1" Value="{Binding ThresholdDb}" Minimum="-80" Maximum="-10" />
+                        <TextBlock Grid.Column="2" Text="{Binding ThresholdDb, StringFormat='{}{0:0} dB'}" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                      </Grid>
+                      <Grid ColumnDefinitions="130,*,70">
+                        <TextBlock Text="Silence lasts at least" VerticalAlignment="Center" />
+                        <Slider Grid.Column="1" Value="{Binding MinSilence}" Minimum="0.02" Maximum="3" />
+                        <TextBlock Grid.Column="2" Text="{Binding MinSilence, StringFormat='{}{0:0.00} s'}" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                      </Grid>
+                      <Grid ColumnDefinitions="130,*,70">
+                        <TextBlock Text="Sound lasts at least" VerticalAlignment="Center" />
+                        <Slider Grid.Column="1" Value="{Binding MinSound}" Minimum="0.01" Maximum="3" />
+                        <TextBlock Grid.Column="2" Text="{Binding MinSound, StringFormat='{}{0:0.00} s'}" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                      </Grid>
+                      <Button Content="Find sounds" Command="{Binding FindSoundsCommand}" HorizontalAlignment="Left" ToolTip.Tip="Replaces the current list of sounds" />
+                    </StackPanel>
+                  </Expander>
                 </StackPanel>
 
-                <!-- find sounds -->
-                <Expander Grid.Row="3" Header="Find sounds automatically (split on silence)" IsVisible="{Binding HasClip}" Margin="0,0,0,8" HorizontalAlignment="Stretch">
-                  <StackPanel Spacing="6" Margin="0,6,0,0">
-                    <Grid ColumnDefinitions="130,*,70">
-                      <TextBlock Text="Silence below" VerticalAlignment="Center" />
-                      <Slider Grid.Column="1" Value="{Binding ThresholdDb}" Minimum="-80" Maximum="-10" />
-                      <TextBlock Grid.Column="2" Text="{Binding ThresholdDb, StringFormat='{}{0:0} dB'}" HorizontalAlignment="Right" VerticalAlignment="Center" />
-                    </Grid>
-                    <Grid ColumnDefinitions="130,*,70">
-                      <TextBlock Text="Silence lasts at least" VerticalAlignment="Center" />
-                      <Slider Grid.Column="1" Value="{Binding MinSilence}" Minimum="0.02" Maximum="3" />
-                      <TextBlock Grid.Column="2" Text="{Binding MinSilence, StringFormat='{}{0:0.00} s'}" HorizontalAlignment="Right" VerticalAlignment="Center" />
-                    </Grid>
-                    <Grid ColumnDefinitions="130,*,70">
-                      <TextBlock Text="Sound lasts at least" VerticalAlignment="Center" />
-                      <Slider Grid.Column="1" Value="{Binding MinSound}" Minimum="0.01" Maximum="3" />
-                      <TextBlock Grid.Column="2" Text="{Binding MinSound, StringFormat='{}{0:0.00} s'}" HorizontalAlignment="Right" VerticalAlignment="Center" />
-                    </Grid>
-                    <Button Content="Find sounds" Command="{Binding FindSoundsCommand}" HorizontalAlignment="Left" ToolTip.Tip="Replaces the current list of sounds" />
-                  </StackPanel>
-                </Expander>
-
-                <!-- sounds -->
-                <StackPanel Grid.Row="4" IsVisible="{Binding HasClip}" Spacing="6" Margin="0,0,0,8">
+                <!-- sounds: right column -->
+                <StackPanel Grid.Row="2" Grid.Column="2" IsVisible="{Binding HasClip}" Spacing="6" Margin="0,0,0,8">
                   <Grid ColumnDefinitions="*,Auto">
                     <TextBlock Text="SOUNDS" Classes="header" VerticalAlignment="Center" />
-                    <WrapPanel Grid.Column="1">
-                      <Button Classes="tool" Content="Range = selection" Command="{Binding ApplySelectionCommand}" ToolTip.Tip="Give the chosen sound the area selected on the waveform" />
-                      <Button Classes="tool" Content="Loop starts here" Command="{Binding SetLoopStartCommand}" ToolTip.Tip="Start the chosen sound's loop where the selection starts (it loops to the end of the sound, as the engine does)" />
-                      <Button Classes="tool" ToolTip.Tip="Remove the chosen sound" Command="{Binding RemoveSegmentCommand}"><PathIcon Data="{StaticResource IconRemove}" /></Button>
-                      <Button Classes="tool" Content="Clear" Command="{Binding ClearSegmentsCommand}" />
-                    </WrapPanel>
                   </Grid>
+                  <WrapPanel>
+                    <Button Classes="tool" Content="Range = selection" Command="{Binding ApplySelectionCommand}" ToolTip.Tip="Give the chosen sound the area selected on the waveform" />
+                    <Button Classes="tool" Content="Loop starts here" Command="{Binding SetLoopStartCommand}" ToolTip.Tip="Start the chosen sound's loop where the selection starts (it loops to the end of the sound, as the engine does)" />
+                    <Button Classes="tool" ToolTip.Tip="Remove the chosen sound" Command="{Binding RemoveSegmentCommand}"><PathIcon Data="{StaticResource IconRemove}" /></Button>
+                    <Button Classes="tool" Content="Clear" Command="{Binding ClearSegmentsCommand}" />
+                  </WrapPanel>
                   <TextBlock Text="Nothing yet. Select an area and press Add as sound, or use Find sounds." Classes="muted" FontSize="11.5" IsVisible="{Binding !HasSegments}" />
-                  <ListBox ItemsSource="{Binding Segments}" SelectedItem="{Binding SelectedSegment}" MaxHeight="300" Background="Transparent" IsVisible="{Binding HasSegments}">
+                  <ListBox ItemsSource="{Binding Segments}" SelectedItem="{Binding SelectedSegment}" MaxHeight="420" Background="Transparent" IsVisible="{Binding HasSegments}">
                     <ListBox.ItemTemplate>
                       <DataTemplate x:DataType="vm:AudioSegmentViewModel">
                         <Border Background="{StaticResource PanelRaisedBrush}" CornerRadius="5" Padding="8,6" Margin="0,0,0,2">
@@ -389,8 +393,8 @@
                   </StackPanel>
                 </StackPanel>
 
-                <!-- destination -->
-                <Border Grid.Row="5" IsVisible="{Binding HasClip}" BorderBrush="{StaticResource BorderBrushSoft}" BorderThickness="1" CornerRadius="6" Padding="8" Margin="0,0,0,8">
+                <!-- destination: right column, below sounds -->
+                <Border Grid.Row="3" Grid.Column="2" IsVisible="{Binding HasClip}" BorderBrush="{StaticResource BorderBrushSoft}" BorderThickness="1" CornerRadius="6" Padding="8" Margin="0,8,0,8" VerticalAlignment="Top">
                   <StackPanel Spacing="6">
                     <TextBlock Text="SAVE TO" Classes="header" />
                     <Grid ColumnDefinitions="Auto,*,Auto">
@@ -412,9 +416,45 @@
                   </StackPanel>
                 </Border>
 
-                <TextBlock Grid.Row="6" Text="{Binding Status}" Classes="muted" FontSize="11.5" TextWrapping="Wrap" />
+                <TextBlock Grid.Row="5" Grid.ColumnSpan="3" Text="{Binding Status}" Classes="muted" FontSize="11.5" TextWrapping="Wrap" Margin="0,4,0,0" />
               </Grid>
             </ScrollViewer>
+          </TabItem>
+
+          <TabItem Header="Reference">
+            <DockPanel Margin="6" DataContext="{Binding ReferenceLibrary}" x:DataType="vm:ReferenceLibraryViewModel">
+              <TextBlock DockPanel.Dock="Top" Classes="muted" FontSize="11" TextWrapping="Wrap" Margin="0,0,0,6"
+                         Text="Browse a folder of soundscape scripts you choose (a game's own, a mod's, or this project's tests/corpus when built from source) to find rule patterns and copy them into the open file. Nothing is bundled with the application." />
+              <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="0,0,0,4">
+                <TextBlock Text="{Binding FolderPath}" Classes="muted" FontSize="11" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                <Button Grid.Column="1" Classes="tool" Content="Choose folder…" Command="{Binding ChooseFolderCommand}" />
+              </Grid>
+              <TextBox DockPanel.Dock="Top" Text="{Binding SearchText}" Watermark="Search soundscapes" Margin="0,0,0,6" />
+              <StackPanel DockPanel.Dock="Bottom" Spacing="4" Margin="0,6,0,0">
+                <TextBlock Text="{Binding Status}" Classes="muted" FontSize="11" TextWrapping="Wrap" />
+                <WrapPanel>
+                  <Button Classes="accent" Content="Insert into this file" Command="{Binding InsertCommand}" ToolTip.Tip="Clones this soundscape into the open document under a free name" />
+                  <Button Classes="tool" Content="Copy as text" Command="{Binding CopyTextCommand}" ToolTip.Tip="Copy the KeyValues block to the clipboard" />
+                </WrapPanel>
+              </StackPanel>
+              <ListBox ItemsSource="{Binding Entries}" SelectedItem="{Binding SelectedEntry}" DoubleTapped="OnReferenceDoubleTapped">
+                <ListBox.ItemTemplate>
+                  <DataTemplate x:DataType="vm:ReferenceEntry">
+                    <StackPanel>
+                      <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                      <TextBlock Classes="muted" FontSize="10.5">
+                        <TextBlock.Text>
+                          <MultiBinding StringFormat="{}{0} · {1}">
+                            <Binding Path="FileName" />
+                            <Binding Path="Summary" />
+                          </MultiBinding>
+                        </TextBlock.Text>
+                      </TextBlock>
+                    </StackPanel>
+                  </DataTemplate>
+                </ListBox.ItemTemplate>
+              </ListBox>
+            </DockPanel>
           </TabItem>
         </TabControl>
       </Border>

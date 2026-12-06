@@ -51,9 +51,11 @@ internal sealed class FakeDialogs : IDialogs
 
     public (int Offset, int Length)? Revealed { get; private set; }
 
-    public Task<IReadOnlyList<string>> OpenFilesAsync(string title) => Task.FromResult<IReadOnlyList<string>>(Array.Empty<string>());
+    public Task<IReadOnlyList<string>> OpenFilesAsync(string title, bool allowMultiple = true, string? startingFolder = null) => Task.FromResult<IReadOnlyList<string>>(Array.Empty<string>());
 
-    public Task<string?> OpenFolderAsync(string title) => Task.FromResult<string?>(null);
+    public string? OpenFolderAnswer { get; set; }
+
+    public Task<string?> OpenFolderAsync(string title) => Task.FromResult(OpenFolderAnswer);
 
     public string? ChoiceAnswer { get; set; }
 
@@ -500,6 +502,34 @@ public sealed class MainWindowTests
 
         vm.UndoCommand.Execute(null);
         Assert.Equal(2, vm.ActiveDocument.Soundscapes.Count);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task Reference_library_lists_a_chosen_folder_and_inserts_a_soundscape()
+    {
+        string folder = Path.Combine(Path.GetTempPath(), "sstool-uitest-files", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(folder);
+        File.WriteAllText(Path.Combine(folder, "soundscapes_ref.txt"), Sample);
+
+        string path = TempCopy("\"empty.one\"\n{\n\t\"dsp\"\t\"1\"\n}\n");
+        var (window, vm, dialogs) = Open(path);
+        dialogs.OpenFolderAnswer = folder;
+
+        await vm.ReferenceLibrary.ChooseFolderCommand.ExecuteAsync(null);
+
+        Assert.Equal(2, vm.ReferenceLibrary.Entries.Count);
+        var entry = vm.ReferenceLibrary.Entries.First(e => e.Name == "test.one");
+        vm.ReferenceLibrary.SelectedEntry = entry;
+
+        vm.ReferenceLibrary.InsertCommand.Execute(null);
+
+        Assert.Equal(2, vm.ActiveDocument!.Soundscapes.Count);
+        var imported = vm.ActiveDocument.Soundscapes[1];
+        Assert.Equal("test.one", imported.Name);
+        Assert.Same(imported, vm.SelectedSoundscape);
+        // The clone is independent: editing the reference's own script must not touch the imported copy.
+        Assert.NotSame(entry.Soundscape.Node, imported.Soundscape.Node);
         window.Close();
     }
 
