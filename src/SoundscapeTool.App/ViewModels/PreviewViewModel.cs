@@ -68,7 +68,7 @@ public sealed partial class PreviewViewModel : ObservableObject, IDisposable
 {
     public const string ModeDescription =
         "Local simulation of the engine's soundscape rules (C_SoundscapeSystem): timing, random choices, fades, volume, pitch, " +
-        "sound levels and 4-speaker panning as in the Source code. Not simulated: DSP/room effects, occlusion, Doppler, sound mixers, " +
+        "sound levels and 4-speaker panning as in the Source code. Room and player DSP are rendered from the game's dsp_presets.txt (see \"Game state\" for what is not ported); sound mixer groups are tracked but not applied. Not simulated: occlusion, Doppler, " +
         "and the real entity positions of your map. This is not the game playing the sound.";
 
     private readonly MainViewModel _main;
@@ -119,6 +119,9 @@ public sealed partial class PreviewViewModel : ObservableObject, IDisposable
 
     [ObservableProperty]
     private bool _followSelection;
+
+    [ObservableProperty]
+    private string _gameState = string.Empty;
 
     [ObservableProperty]
     private string _deviceText = "Audio device opens on first play.";
@@ -443,6 +446,7 @@ public sealed partial class PreviewViewModel : ObservableObject, IDisposable
         }
 
         _lastTime = snap.Time;
+        GameState = Describe.GameState(snap.Dsp, _audio.HasDspPresets, _audio.Dsp?.Notes ?? Array.Empty<string>());
         Clock = TimeSpan.FromSeconds(snap.Time).ToString(snap.Time >= 3600 ? @"h\:mm\:ss\.f" : @"m\:ss\.f");
 
         // Active sounds list.
@@ -530,6 +534,7 @@ public sealed class EventItem
         {
             PreviewEventKind.MissingFile or PreviewEventKind.UnknownSoundscape or PreviewEventKind.RecursionLimit or PreviewEventKind.EmitRejected => Palette.Error,
             PreviewEventKind.NotPlayed or PreviewEventKind.PositionUnavailable or PreviewEventKind.PitchZero or PreviewEventKind.NotSimulated => Palette.Warning,
+            PreviewEventKind.DspChanged => Palette.Nested,
             PreviewEventKind.RandomPlayed => Palette.Random,
             PreviewEventKind.LoopStarted or PreviewEventKind.LoopReused or PreviewEventKind.LoopRestarted => Palette.Loop,
             _ => Palette.Muted,

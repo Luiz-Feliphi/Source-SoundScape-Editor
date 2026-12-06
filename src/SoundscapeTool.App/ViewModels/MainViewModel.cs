@@ -795,6 +795,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         {
             _lastGameId = Game.Active?.Id;
             Audio.Clips.Clear();
+            Audio.SetDspPresets(Game.ReadDspPresets());
         }
 
         _checker = Game.CreateChecker();

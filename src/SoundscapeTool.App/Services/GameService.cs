@@ -224,6 +224,25 @@ public sealed class GameService
         return result;
     }
 
+    /// <summary>The active game's <c>scripts/dsp_presets.txt</c> (the room effect presets), or null when it has none.</summary>
+    public string? ReadDspPresets()
+    {
+        if (Active is null)
+        {
+            return null;
+        }
+
+        try
+        {
+            using var fs = GameFileSystem.FromGameInfo(Active.LoadGameInfo());
+            return fs.Find("scripts/dsp_presets.txt") is { } file ? ReadText(file) : null;
+        }
+        catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+
     private static string ReadText(GameFile file)
     {
         using var stream = file.Open();

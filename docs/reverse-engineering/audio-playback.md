@@ -95,7 +95,30 @@ Legenda: **[C]** comprovado · **[H]** hipótese · **[P]** parcial.
 | Cache | `ClipCache` | thread-safe, guarda também falhas, orçamento de memória (768 MB) com descarte dos mais antigos |
 | Controles só de preview | `PreviewControls` | mute, solo, ganho por camada, variante forçada de `rndwave`, escala global de pitch, "disparar agora". Não existem na engine e são marcados assim na UI |
 
-Não simulado (rotulado na UI): DSP de sala (`dsp`, `dsp_player`, `dsp_volume`), `soundmixer`, oclusão pela geometria do
+**Estado de DSP [C: testes `PreviewEngineTests`]** — `DspState` replica `StartNewSoundscape`/`ProcessDSP*`: `dsp` → `dsp_room` e
+`dsp_player` ficam como estão se o próximo soundscape não os define (são convars); `dsp_volume` (padrão 1.0) e
+`soundmixer` (`snd_soundmixer`, padrão `Default_Mix`) **voltam ao padrão** (`Revert`) se o soundscape raiz não os
+escreve; sub-soundscapes (`playsoundscape`) nunca os alteram; `dsp_volume` não numérico vira 0 (`GetFloat`). Mostrado
+na UI como "GAME STATE". Fontes: `c_soundscape.cpp` (`StartNewSoundscape`, `ProcessDSP`, `ProcessDSPPlayer`,
+`ProcessSoundMixer`, `ProcessDSPVolume`), `EngineSoundClient.cpp` (`SetRoomType`, `SetPlayerDSP`).
+**Áudio do DSP [C: testes `DspTests`; não validado de ouvido contra o jogo]** — `SoundscapeTool.Audio/Dsp`:
+- `DspPresetFile` lê o `scripts/dsp_presets.txt` **do jogo ativo** (como `DSP_LoadPresetFile`): cabeçalho
+  `{ id tipo mixMin mixMax duração fade dbMin dbMixDrop }` e processadores `{ TIPO p0…p15 }`. Ids ≥ nº de presets ou iguais ao atual são ignorados (`DSP_SetPreset`).
+- Processadores portados de `snd_dsp.cpp`: **FLT** (IIR de 1ª ordem em 1–4 seções, LP/HP/BP, coeficientes quantizados a 12 bits),
+  **DLY** (os 7 tipos, `DLY_SetNormalizingGain`, 4 taps), **RVA** (atrasos paralelos, `RVA_ConstructDelays`, filtro de saída, taps),
+  **DFR** (difusor all-pass em série), **AMP** (ganho e clipping; a automodulação não). Atrasos e cortes convertidos para a taxa do dispositivo.
+- `DspChannel` = um `dsp_t` estéreo→mono: média L/R → preset → L=R, com **crossfade** entre presets (200 ms na sala, 100 ms no jogador, ou o
+  `fade` do preset anterior; negativo = exponencial). Um preset novo só entra quando o crossfade anterior terminou (`CheckNewDspPresets`).
+- `DspBus` = `MIX_PaintChannels`: cada som vai para o barramento seco (×(1−dspmix)) e para o da sala (×min(dspmix·dsp_volume,1)); a sala passa pelo
+  efeito, soma-se ao seco, e o `dsp_player` processa a soma. `dspmix` = `SND_GetDspMix` (distância 0..1440, `mix_min/max` do preset, `db_min`/`db_mixdrop`;
+  som ambiente = 12 unidades, nível 0). Cada som guarda a faixa de mix que o preset tinha **quando começou**; um preset trocado no mesmo tick vale só para os próximos.
+- `dsp 1` (sala automática) precisa da geometria do mapa: sem ela o preset automático é 0 e a sala fica seca (como a engine sem detecção).
+
+**Ainda não portado** (passam o sinal sem alteração e a UI lista): **LFO, MDY (atraso modulado), EFO (gate), PTC, CRS, ENV** — presets 16, 35–37, 39, 40, 44–48 e 101;
+modulação do RVA (`fmoddly`) e do AMP; presets de duração limitada (`duration > 0`); `dsp_water`, `dsp_facingaway`, `dsp_speaker`, `dsp_spatial`; configurações
+de saída surround; bypass `#` (CHAR_DRYMIX); **grupos do `soundmixer`** (só o valor de `snd_soundmixer` é rastreado).
+
+Não simulado (rotulado na UI): grupos de `soundmixer`, oclusão pela geometria do
 mapa, volume do usuário, HRTF/surround. Sons de mesmo nome emitidos do mesmo lugar em `CHAN_STATIC` são canais
 separados no preview; na engine, `S_AlterChannel` afeta só o primeiro encontrado (caso raro, não reproduzido).
 

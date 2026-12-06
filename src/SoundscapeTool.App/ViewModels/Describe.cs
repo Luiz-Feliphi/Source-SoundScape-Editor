@@ -215,6 +215,18 @@ public static class Describe
             : $"Defined in {(found.Script.Path is { } p ? System.IO.Path.GetFileName(p) : "an unsaved file")} with {found.Rules.Count} rule(s).";
     }
 
+    /// <summary>The console variables the soundscape wrote, as the game would hold them.</summary>
+    public static string GameState(SoundscapeTool.Preview.DspState s, bool hasPresets, IReadOnlyList<string> notPorted)
+    {
+        string room = s.Room == 0 ? "off" : s.Room > 0 && s.Room < DspNames.Count ? $"{s.Room} {DspNames[s.Room]}" : s.Room.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        string player = s.Player == 0 ? "off" : s.Player > 0 && s.Player < DspNames.Count ? $"{s.Player} {DspNames[s.Player]}" : s.Player.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        string render = !hasPresets ? "no dsp_presets.txt in this game: effects not rendered"
+            : s.Room == 1 ? "dsp 1 is the automatic room: it needs the map's geometry, so no room effect here"
+            : notPorted.Count > 0 ? "rendered; not ported: " + string.Join(", ", notPorted)
+            : "rendered";
+        return $"dsp_room {room} · dsp_player {player} · dsp_volume {EngineNumbers.Format(s.Volume)} · snd_soundmixer {s.SoundMixer} — {render}";
+    }
+
     public static string Dsp(string? v)
     {
         if (v is null)
@@ -224,7 +236,7 @@ public static class Describe
 
         int preset = EngineNumbers.KeyValuesInt(v);
         string name = preset >= 0 && preset < DspNames.Count ? $" · {DspNames[preset]}" : " (not one of the standard presets; a game may define more)";
-        return $"Room preset {preset}{name}. Not simulated in the preview.";
+        return $"Room preset {preset}{name}. Written to dsp_room; the preview renders it with the game's dsp_presets.txt. Ignored when set from a nested soundscape. 1 is the automatic room (needs map geometry).";
     }
 
     public static string Wave(string? v)

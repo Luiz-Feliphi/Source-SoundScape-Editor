@@ -27,6 +27,18 @@ public class ValidatorTests
         Assert.Empty(Check(text));
     }
 
+    [Fact]
+    public void DspVolumeMustBeANumberWithinTheDocumentedRange()
+    {
+        Assert.Contains(Check("\"a\" { \"dsp_volume\" \"loud\" }"), d => d.Code == Codes.IntervalSuspicious && d.Message.Contains("not a number"));
+        Assert.Contains(Check("\"a\" { \"dsp_volume\" \"3\" }"), d => d.Message.Contains("outside 0–2"));
+        Assert.Empty(Check("\"a\" { \"dsp_volume\" \"1.5\" \"soundmixer\" \"Default_Mix\" \"dsp_player\" \"2\" \"playlooping\" { \"volume\" \"1\" \"wave\" \"a.wav\" } }"));
+    }
+
+    [Fact]
+    public void RepeatedDspKeysAreReportedAsOnlyTheLastOneCounting() =>
+        Assert.Contains(Check("\"a\" { \"dsp\" \"1\" \"dsp\" \"2\" }"), d => d.Severity == Severity.Info && d.Message.Contains("more than once"));
+
     [Fact] public void DuplicateName() => AssertHas("\"a\" { } \"A\" { }", Codes.DuplicateName);
     [Fact] public void NestedUnknown() => AssertHas("\"a\" { \"playsoundscape\" { \"name\" \"missing\" } }", Codes.NestedUnknown);
     [Fact] public void NestedWithoutName() => AssertHas("\"a\" { \"playsoundscape\" { \"volume\" \"1\" } }", Codes.NestedWithoutName);

@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using SoundscapeTool.Audio;
+using SoundscapeTool.Audio.Dsp;
 using SoundscapeTool.Audio.Mixing;
 using SoundscapeTool.Core.Engine;
 using SoundscapeTool.Core.Model;
@@ -31,6 +32,7 @@ public enum PreviewEventKind
     UnknownSoundscape,
     RecursionLimit,
     NotSimulated,
+    DspChanged,
     Stopped,
 }
 
@@ -57,7 +59,7 @@ public sealed record ActiveSound(
 /// <summary>A <c>playrandom</c> rule waiting for its next shot.</summary>
 public sealed record ScheduledRandom(SoundOrigin Origin, double NextPlayTime, Interval Time, int WaveCount, bool Ambient, bool RandomPosition, int PositionIndex);
 
-public sealed record PreviewSnapshot(double Time, string? Soundscape, string Listener, IReadOnlyList<ActiveSound> Sounds, IReadOnlyList<ScheduledRandom> Upcoming);
+public sealed record PreviewSnapshot(double Time, string? Soundscape, string Listener, IReadOnlyList<ActiveSound> Sounds, IReadOnlyList<ScheduledRandom> Upcoming, DspState Dsp);
 
 /// <summary>
 /// Preview-only adjustments (not part of the engine's behaviour): mute, solo, per-layer gain, forced
@@ -301,7 +303,7 @@ public sealed class PreviewEngine : IDisposable
                 .Select(r => new ScheduledRandom(r.Origin, r.NextPlayTime, r.Time, r.Waves.Count, r.IsAmbient, r.IsRandomPosition, r.PositionIndex))
                 .OrderBy(r => r.NextPlayTime)
                 .ToList();
-            return new PreviewSnapshot(_time, _program?.RootName, _listener.Name, sounds, upcoming);
+            return new PreviewSnapshot(_time, _program?.RootName, _listener.Name, sounds, upcoming, _dsp);
         }
     }
 
@@ -354,6 +356,10 @@ public sealed class PreviewEngine : IDisposable
 
     private void StopNow()
     {
+        // A fresh preview starts from the console variables' defaults; switching soundscapes while playing keeps them.
+        _dsp = DspState.Default;
+        PushDsp();
+
         foreach (var slot in _loops)
         {
             StopVoice(slot);
@@ -392,7 +398,64 @@ public sealed class PreviewEngine : IDisposable
         Raise(PreviewEventKind.SoundscapeStarted, $"Soundscape \"{program.RootName}\" started ({listener.Name}).");
 
         var parameters = new SubParams(MasterVolume: 1.0, StartingPosition: 0, RecurseLevel: 0, PositionOverride: -1, AmbientPositionOverride: -1, AllowDsp: true);
+        _wroteDspVolume = false;
+        _wroteSoundMixer = false;
         StartSubSoundscape(program.Root, parameters, Array.Empty<KvNode>());
+
+        // StartNewSoundscape: whatever the soundscape did not write goes back to the console variable's default.
+        if (!_wroteDspVolume)
+        {
+            ChangeDsp(_dsp with { Volume = DspState.DefaultVolume }, "dsp_volume", program.Root);
+        }
+
+        if (!_wroteSoundMixer)
+        {
+            ChangeDsp(_dsp with { SoundMixer = DspState.DefaultSoundMixer }, "snd_soundmixer", program.Root);
+        }
+    }
+
+    /// <summary>The game's <c>ProcessDSP</c>, <c>ProcessDSPPlayer</c>, <c>ProcessSoundMixer</c> and <c>ProcessDSPVolume</c>; only the top-level soundscape reaches them.</summary>
+    private void ProcessDspKey(ScriptNode key, ScriptNode soundscape, IReadOnlyList<KvNode> chain)
+    {
+        var origin = Origin(chain, key, soundscape);
+        if (key.KeyIs(Keys.Dsp))
+        {
+            ChangeDsp(_dsp with { Room = EngineNumbers.Atoi(key.String) }, "dsp_room", soundscape, origin);
+        }
+        else if (key.KeyIs(Keys.DspPlayer))
+        {
+            ChangeDsp(_dsp with { Player = EngineNumbers.Atoi(key.String) }, "dsp_player", soundscape, origin);
+        }
+        else if (key.KeyIs(Keys.DspVolume))
+        {
+            // The game writes it even when the text is not a number (GetFloat gives 0).
+            _wroteDspVolume = true;
+            ChangeDsp(_dsp with { Volume = EngineNumbers.Atof(key.String) }, "dsp_volume", soundscape, origin);
+        }
+        else
+        {
+            _wroteSoundMixer = true;
+            ChangeDsp(_dsp with { SoundMixer = key.String ?? string.Empty }, "snd_soundmixer", soundscape, origin);
+        }
+    }
+
+    private void ChangeDsp(DspState next, string variable, ScriptNode soundscape, SoundOrigin? origin = null)
+    {
+        if (next == _dsp)
+        {
+            return;
+        }
+
+        string change = variable switch
+        {
+            "dsp_room" => $"dsp_room {_dsp.Room} → {next.Room}",
+            "dsp_player" => $"dsp_player {_dsp.Player} → {next.Player}",
+            "dsp_volume" => FormattableString.Invariant($"dsp_volume {_dsp.Volume:0.###} → {next.Volume:0.###}"),
+            _ => $"snd_soundmixer \"{_dsp.SoundMixer}\" → \"{next.SoundMixer}\"",
+        };
+        _dsp = next;
+        PushDsp();
+        Raise(PreviewEventKind.DspChanged, origin is null ? $"{change} (reverted: \"{soundscape.Key}\" does not set it)" : change, origin);
     }
 
     private void StartSubSoundscape(ScriptNode soundscape, SubParams p, IReadOnlyList<KvNode> chain)
@@ -403,7 +466,7 @@ public sealed class PreviewEngine : IDisposable
             {
                 if (p.AllowDsp)
                 {
-                    Raise(PreviewEventKind.NotSimulated, $"\"{key.Key}\" \"{key.String}\" is applied by the game's DSP/mixer and is not simulated.", Origin(chain, key, soundscape));
+                    ProcessDspKey(key, soundscape, chain);
                 }
             }
             else if (key.KeyIs(Keys.PlayLooping))
@@ -423,6 +486,20 @@ public sealed class PreviewEngine : IDisposable
 
     private static SoundOrigin Origin(IReadOnlyList<KvNode> chain, ScriptNode rule, ScriptNode soundscape) =>
         new(chain.Append(rule.Source).ToArray(), soundscape.Key, rule.Key);
+
+    private DspState _dsp = DspState.Default;
+
+    /// <summary>Writes the console variables the soundscape set to the mixer's DSP stage.</summary>
+    private void PushDsp()
+    {
+        if (_mixer.Dsp is { } bus)
+        {
+            bus.SetCvars(_dsp.Room, _dsp.Player);
+            bus.Volume = _dsp.Volume;
+        }
+    }
+    private bool _wroteDspVolume;
+    private bool _wroteSoundMixer;
 
     private double RandomInterval(Interval interval) => interval.Sample(_random);
 
@@ -854,6 +931,7 @@ public sealed class PreviewEngine : IDisposable
             return;
         }
 
+        slot.MixParams = _mixer.Dsp?.CurrentMix ?? DspMixParams.Default;
         slot.Voice = _mixer.Play(clip, 0, 0, slot.Pitch * Controls.PitchScale, slot);
     }
 
@@ -955,8 +1033,10 @@ public sealed class PreviewEngine : IDisposable
         }
 
         var shot = new OneShot(r.Origin, wave, volume, pitch, soundLevel, r.IsAmbient, position, r.IsRandomPosition ? -1 : r.PositionIndex);
+        shot.MixParams = _mixer.Dsp?.CurrentMix ?? DspMixParams.Default;
         shot.Voice = _mixer.Play(clip, 0, 0, pitch * Controls.PitchScale, shot);
         (shot.BaseLeft, shot.BaseRight) = Gains(volume, soundLevel, r.IsAmbient, position, wave, clip);
+        shot.BaseDspMix = WetShare(shot.MixParams, soundLevel, r.IsAmbient, position, wave);
         _oneShots.Add(shot);
         string where = r.IsAmbient ? "ambient" : r.IsRandomPosition ? $"random position ({position.Azimuth:0}°)" : $"position {r.PositionIndex}";
         Raise(PreviewEventKind.RandomPlayed, $"{wave}: volume {volume:0.###}, pitch {pitch}, {(r.IsAmbient ? string.Empty : $"soundlevel {soundLevel} dB, ")}{where}.", r.Origin, wave);
@@ -976,6 +1056,20 @@ public sealed class PreviewEngine : IDisposable
             omni: EngineSpatializer.IsOmni(wave, clip.Channels == 2));
     }
 
+    /// <summary><c>SND_GetDspMix</c> for a sound: ambient sounds come from the player (12 units away, level 0).</summary>
+    private float WetShare(DspMixParams mix, int soundLevel, bool ambient, PositionSlot position, string wave)
+    {
+        if (_mixer.Dsp is null)
+        {
+            return 0;
+        }
+
+        bool fromPlayer = ambient || !_listener.Spatialize;
+        double distance = fromPlayer ? 12 : position.Distance;
+        int level = fromPlayer ? 0 : EngineSpatializer.EffectiveLevel(soundLevel);
+        return (float)DspBus.GetDspMix(mix, distance, level, dopplerWave: wave[..(wave.Length - SoundChars.Skip(wave).Length)].Contains('>'));
+    }
+
     private void ApplyGains()
     {
         var controls = Controls;
@@ -990,6 +1084,7 @@ public sealed class PreviewEngine : IDisposable
             float f = (float)controls.Factor(slot.Origin);
             v.TargetLeft = l * f;
             v.TargetRight = r * f;
+            v.DspMix = WetShare(slot.MixParams, slot.SoundLevel, slot.IsAmbient, slot.Position, slot.Wave);
             v.Pitch = slot.Pitch * controls.PitchScale;
         }
 
@@ -998,6 +1093,7 @@ public sealed class PreviewEngine : IDisposable
             float f = (float)controls.Factor(shot.Origin);
             shot.Voice.TargetLeft = shot.BaseLeft * f;
             shot.Voice.TargetRight = shot.BaseRight * f;
+            shot.Voice.DspMix = shot.BaseDspMix;
             shot.Voice.Pitch = shot.Pitch * controls.PitchScale;
         }
     }
@@ -1015,6 +1111,9 @@ public sealed class PreviewEngine : IDisposable
         public int SoundLevel { get; set; }
 
         public PositionSlot Position { get; set; }
+
+        /// <summary>The wet/dry range the room preset had when this sound started (<c>pchannel-&gt;dsp_mix_min/max</c>).</summary>
+        public DspMixParams MixParams { get; set; } = DspMixParams.Default;
 
         public int PositionIndex { get; set; } = -1;
 
@@ -1079,6 +1178,10 @@ public sealed class PreviewEngine : IDisposable
         }
 
         public SoundOrigin Origin { get; }
+
+        public DspMixParams MixParams { get; set; } = DspMixParams.Default;
+
+        public float BaseDspMix { get; set; }
 
         public string Wave { get; }
 

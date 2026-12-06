@@ -241,7 +241,7 @@ public sealed partial class EditorViewModel : ObservableObject
         var s = soundscape;
         e.Add(new FieldViewModel("name", "Name", "Referenced by env_soundscape entities and by playsoundscape.",
             () => s.Name, v => main.Edit("Rename soundscape", () => s.Name = string.IsNullOrEmpty(v) ? s.Name : v, "rename"), v => Describe.Name(main, s, v)));
-        e.Add(e.Scalar(Keys.Dsp, "DSP", "Room effect preset applied while this soundscape is active (dsp_presets.txt). Not simulated in the preview.", Describe.Dsp, Describe.DspPresets));
+        e.Add(e.Scalar(Keys.Dsp, "DSP", "Room effect preset applied while this soundscape is active (dsp_presets.txt).", Describe.Dsp, Describe.DspPresets));
         e.Add(e.Scalar(Keys.DspPlayer, "DSP (player)", "DSP preset for sounds made by the player.", Describe.Dsp, Describe.DspPresets));
         e.Add(e.Scalar(Keys.DspVolume, "DSP volume", "Sets the dsp_volume convar while active.", v => v is null ? "Not set: dsp_volume is reverted to its default." : $"dsp_volume {EngineNumbers.Format(EngineNumbers.Atof(v))}"));
         e.Add(e.Scalar(Keys.SoundMixer, "Sound mixer", "Name of a sound mixer from soundmixers.txt (sets snd_soundmixer). Not simulated.", v => v is null ? "Not set: snd_soundmixer is reverted." : "snd_soundmixer " + v));

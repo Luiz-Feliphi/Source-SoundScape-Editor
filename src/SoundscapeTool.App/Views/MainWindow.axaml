@@ -402,6 +402,13 @@
                     <TextBlock Grid.Column="1" Text="{Binding Status}" FontSize="11.5" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
                   </Grid>
                 </Border>
+                <Border DockPanel.Dock="Top" Background="#241F33" CornerRadius="4" Padding="8,4" Margin="0,0,0,6" IsVisible="{Binding GameState, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                        ToolTip.Tip="The console variables this soundscape writes (dsp_room, dsp_player, dsp_volume, snd_soundmixer). dsp_volume and snd_soundmixer return to their defaults when the soundscape does not set them. The effects themselves are not rendered here.">
+                  <Grid ColumnDefinitions="Auto,*">
+                    <TextBlock Text="GAME STATE" FontSize="10.5" FontWeight="Bold" Foreground="{StaticResource NestedBrush}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                    <TextBlock Grid.Column="1" Text="{Binding GameState}" FontSize="11.5" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                  </Grid>
+                </Border>
                 <Grid ColumnDefinitions="*,6,380">
                   <ScrollViewer VerticalScrollBarVisibility="Auto">
                     <c:TimelineControl Model="{Binding Timeline}" />

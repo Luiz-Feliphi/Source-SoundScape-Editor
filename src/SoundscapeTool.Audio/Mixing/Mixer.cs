@@ -1,3 +1,5 @@
+using SoundscapeTool.Audio.Dsp;
+
 namespace SoundscapeTool.Audio.Mixing;
 
 /// <summary>A playing sound inside the <see cref="Mixer"/>. Only touched on the mixing thread.</summary>
@@ -22,6 +24,9 @@ public sealed class Voice
 
     /// <summary>Pitch in percent (100 = original speed), applied by resampling like the engine: speed and pitch change together.</summary>
     public double Pitch { get; set; }
+
+    /// <summary>The share of this sound the engine sends to the room effect (<c>ch-&gt;dspmix</c>, 0–1). Used only when a <see cref="DspBus"/> is active.</summary>
+    public float DspMix { get; set; }
 
     public float TargetLeft { get; set; }
 
@@ -58,6 +63,7 @@ public sealed class Mixer
     private readonly object _lock = new();
     private int _nextId = 1;
     private long _framesMixed;
+    private float[] _wetBuffer = Array.Empty<float>();
 
     public Mixer(int sampleRate = 44100)
     {
@@ -65,6 +71,9 @@ public sealed class Mixer
     }
 
     public int SampleRate { get; }
+
+    /// <summary>The engine's DSP stage (room and player effects); null leaves the mix dry.</summary>
+    public DspBus? Dsp { get; set; }
 
     /// <summary>Overall output gain.</summary>
     public float MasterGain { get; set; } = 1f;
@@ -151,11 +160,26 @@ public sealed class Mixer
         // Not Array.Clear: NAudio passes a byte[] aliased as float[], where it would count bytes and leave old audio behind.
         buffer.AsSpan(offset, frames * 2).Clear();
         List<Voice>? finished = null;
+        var dsp = Dsp;
+        dsp?.BeginBlock();
+        float[]? wet = null;
+        bool wetUsed = false;
+        if (dsp is { RoomActive: true })
+        {
+            if (_wetBuffer.Length < frames * 2)
+            {
+                _wetBuffer = new float[frames * 2];
+            }
+
+            wet = _wetBuffer;
+            wet.AsSpan(0, frames * 2).Clear();
+        }
+
         lock (_lock)
         {
             foreach (var voice in _voices)
             {
-                if (MixVoice(voice, buffer, offset, frames))
+                if (MixVoice(voice, buffer, offset, frames, dsp, wet, ref wetUsed))
                 {
                     (finished ??= new List<Voice>()).Add(voice);
                 }
@@ -170,6 +194,8 @@ public sealed class Mixer
                 }
             }
         }
+
+        dsp?.Finish(buffer, offset, frames, wet, wetUsed);
 
         float master = MasterGain;
         if (master != 1f)
@@ -190,7 +216,7 @@ public sealed class Mixer
     }
 
     /// <summary>Mixes one voice into the block; returns true when it ended.</summary>
-    private bool MixVoice(Voice v, float[] buffer, int offset, int frames)
+    private bool MixVoice(Voice v, float[] buffer, int offset, int frames, DspBus? dsp, float[]? wet, ref bool wetUsed)
     {
         var clip = v.Clip;
         int total = clip.FrameCount;
@@ -211,6 +237,13 @@ public sealed class Mixer
         bool stereo = clip.Channels == 2;
         float peak = 0;
         bool ended = false;
+        float dryScale = 1f;
+        float wetScale = 0f;
+        if (wet is not null && dsp is not null)
+        {
+            (dryScale, wetScale) = dsp.Split(v.DspMix);
+            wetUsed |= wetScale > 0;
+        }
 
         for (int i = 0; i < frames; i++)
         {
@@ -257,8 +290,14 @@ public sealed class Mixer
             float gr = startR + (deltaR * i);
             l *= gl;
             r *= gr;
-            buffer[offset + (i * 2)] += l;
-            buffer[offset + (i * 2) + 1] += r;
+            buffer[offset + (i * 2)] += l * dryScale;
+            buffer[offset + (i * 2) + 1] += r * dryScale;
+            if (wetScale > 0)
+            {
+                wet![i * 2] += l * wetScale;
+                wet[(i * 2) + 1] += r * wetScale;
+            }
+
             peak = Math.Max(peak, Math.Max(Math.Abs(l), Math.Abs(r)));
             pos += step;
         }

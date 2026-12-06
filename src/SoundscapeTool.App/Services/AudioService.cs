@@ -1,4 +1,5 @@
 using SoundscapeTool.Audio;
+using SoundscapeTool.Audio.Dsp;
 using SoundscapeTool.Audio.Mixing;
 using SoundscapeTool.Audio.Output;
 using SoundscapeTool.Preview;
@@ -14,6 +15,7 @@ public sealed class AudioService : IDisposable
     private readonly Func<string, byte[]?> _readFile;
     private AudioOutput? _output;
     private Voice? _fileVoice;
+    private DspPresetFile? _dspPresets;
 
     public AudioService(Func<string, byte[]?> readFile)
     {
@@ -60,6 +62,9 @@ public sealed class AudioService : IDisposable
         {
             _output = AudioOutput.Open();
             _output.Mixer.MasterGain = _pendingVolume;
+            var bus = new DspBus(_output.Mixer.SampleRate);
+            bus.SetLibrary(_dspPresets);
+            _output.Mixer.Dsp = bus;
             Engine = new PreviewEngine(_output.Mixer, Clips);
             Error = null;
             return true;
@@ -69,6 +74,19 @@ public sealed class AudioService : IDisposable
             Error = "No audio output: " + ex.Message;
             return false;
         }
+    }
+
+    /// <summary>The DSP bus of the open device, or null before the first play.</summary>
+    public DspBus? Dsp => _output?.Mixer.Dsp;
+
+    /// <summary>Whether room effects can be rendered: the active game provided a <c>dsp_presets.txt</c>.</summary>
+    public bool HasDspPresets => _dspPresets is not null;
+
+    /// <summary>Loads the room presets of the active game (null clears them; the preview then plays dry).</summary>
+    public void SetDspPresets(string? text)
+    {
+        _dspPresets = string.IsNullOrWhiteSpace(text) ? null : DspPresetFile.Parse(text);
+        _output?.Mixer.Dsp?.SetLibrary(_dspPresets);
     }
 
     public void Resume()

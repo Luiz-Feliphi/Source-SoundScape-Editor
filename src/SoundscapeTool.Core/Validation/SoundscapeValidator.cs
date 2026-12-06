@@ -92,6 +92,12 @@ public static class SoundscapeValidator
             ctx.Add(Severity.Info, Codes.EmptySoundscape, $"\"{s.Name}\" has no rules, so it plays nothing.", s, s.Node);
         }
 
+        var first = new Dictionary<string, KvNode>();
+        foreach (var c in s.Node.Children.Where(c => c.Kind != KvNodeKind.Stray))
+        {
+            first.TryAdd(c.Key.ToLowerInvariant(), c);
+        }
+
         foreach (var child in s.Node.Children)
         {
             if (child.Kind == KvNodeKind.Stray)
@@ -117,6 +123,22 @@ public static class SoundscapeValidator
             else if (child.KeyIs(Keys.Dsp) || child.KeyIs(Keys.DspPlayer))
             {
                 CheckInteger(ctx, s, child, child.Key);
+            }
+            else if (child.KeyIs(Keys.DspVolume))
+            {
+                CheckInteger(ctx, s, child, child.Key);
+                double volume = EngineNumbers.Atof(child.Value);
+                if (volume is < 0 or > 2)
+                {
+                    ctx.Add(Severity.Warning, Codes.IntervalSuspicious,
+                        $"dsp_volume {EngineNumbers.Format(volume)} is outside 0–2, the range the engine documents for the master DSP volume.", s, child);
+                }
+            }
+
+            if (Keys.SoundscapeLevel.Contains(child.Key) && !IsRuleKey(child.Key) && !ReferenceEquals(first.GetValueOrDefault(child.Key.ToLowerInvariant()), child))
+            {
+                ctx.Add(Severity.Info, Codes.IntervalSuspicious,
+                    $"\"{child.Key}\" appears more than once; the engine applies them in order, so only the last one stays in effect.", s, child);
             }
         }
 

@@ -249,6 +249,110 @@ public class PreviewEngineTests
         Assert.Equal(0.5, rig.Engine.Snapshot().Sounds.Single(s => s.Wave == "shared.wav").EngineVolume, 6);
     }
 
+    // ---- DSP, dsp_player, dsp_volume and soundmixer (C_SoundscapeSystem::StartNewSoundscape) ------------------
+
+    private static DspState DspAfter(params string[] scripts)
+    {
+        var rig = new Rig();
+        var parsed = scripts.Select(text => SoundscapeScript.Parse(text)).ToList();
+        var library = new SoundscapeLibrary(parsed);
+        foreach (var file in parsed)
+        {
+            rig.Engine.Start(PreviewProgram.Build(file.Soundscapes[0], library), ListenerSetup.ConsoleCommand());
+            rig.Run(0.05);
+        }
+
+        return rig.Engine.Snapshot().Dsp;
+    }
+
+    [Fact]
+    public void TheTopLevelSoundscapeWritesRoomPlayerVolumeAndMixer()
+    {
+        var dsp = DspAfter("\"s\" { \"dsp\" \"7\" \"dsp_player\" \"3\" \"dsp_volume\" \"1.5\" \"soundmixer\" \"Weird_Mix\" }");
+        Assert.Equal(new DspState(7, 3, 1.5, "Weird_Mix"), dsp);
+    }
+
+    [Fact]
+    public void RoomAndPlayerPresetsStayWhenTheNextSoundscapeDoesNotSetThem()
+    {
+        var dsp = DspAfter("\"a\" { \"dsp\" \"7\" \"dsp_player\" \"3\" }", "\"b\" { \"dsp_volume\" \"2\" }");
+        Assert.Equal(7, dsp.Room);
+        Assert.Equal(3, dsp.Player);
+    }
+
+    [Fact]
+    public void VolumeAndMixerRevertToTheirDefaultsWhenTheNextSoundscapeDoesNotSetThem()
+    {
+        var dsp = DspAfter("\"a\" { \"dsp_volume\" \"0.5\" \"soundmixer\" \"Weird_Mix\" }", "\"b\" { \"dsp\" \"1\" }");
+        Assert.Equal(DspState.DefaultVolume, dsp.Volume);
+        Assert.Equal(DspState.DefaultSoundMixer, dsp.SoundMixer);
+        Assert.Equal(1, dsp.Room);
+    }
+
+    [Fact]
+    public void NestedSoundscapesNeverChangeTheEffects()
+    {
+        var rig = new Rig();
+        rig.Play("\"inner\" { \"dsp\" \"9\" \"dsp_player\" \"9\" \"dsp_volume\" \"0\" \"soundmixer\" \"Inner_Mix\" } " +
+                 "\"outer\" { \"dsp\" \"2\" \"playsoundscape\" { \"name\" \"inner\" } }", "outer");
+        rig.Run(0.05);
+        var dsp = rig.Engine.Snapshot().Dsp;
+        Assert.Equal(new DspState(2, 0, 1.0, "Default_Mix"), dsp);
+    }
+
+    [Fact]
+    public void ANonNumericVolumeIsStillWrittenAsZeroLikeGetFloat()
+    {
+        var dsp = DspAfter("\"s\" { \"dsp_volume\" \"loud\" }");
+        Assert.Equal(0.0, dsp.Volume);
+    }
+
+    [Fact]
+    public void ChangesAreReportedAndStopStartsFromTheDefaults()
+    {
+        var rig = new Rig();
+        rig.Play("\"s\" { \"dsp\" \"5\" \"dsp_volume\" \"0.5\" }", "s");
+        rig.Run(0.05);
+        Assert.Contains(rig.Events, e => e.Kind == PreviewEventKind.DspChanged && e.Message.StartsWith("dsp_room 0 → 5"));
+        Assert.Contains(rig.Events, e => e.Kind == PreviewEventKind.DspChanged && e.Message.StartsWith("dsp_volume 1 → 0.5"));
+
+        rig.Engine.Stop();
+        rig.Run(0.05);
+        Assert.Equal(DspState.Default, rig.Engine.Snapshot().Dsp);
+    }
+
+    private const string RoomPresets = "{ 0 LINEAR 0.2 0.7 0 0 80 0.5 { 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 } } { 1 LINEAR 0.2 0.7 0 0 80 0.5 { 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 } } " +
+        "{ 2 LINEAR 0.4 0.9 0 0 90 0.5 { RVA 80 30 4 0.85 1.1 4000 1 0 0 0 0 0 0 0 0 0 } }";
+
+    [Fact]
+    public void RoomSoundscapeSettingsReachTheMixersDspStageAndNewSoundsTakeThePresetsMixRange()
+    {
+        var rig = new Rig();
+        var bus = new SoundscapeTool.Audio.Dsp.DspBus(44100);
+        bus.SetLibrary(SoundscapeTool.Audio.Dsp.DspPresetFile.Parse(RoomPresets));
+        rig.Mixer.Dsp = bus;
+
+        rig.Play($"\"a\" {{ \"dsp\" \"2\" \"dsp_volume\" \"0.5\" \"playlooping\" {{ \"volume\" \"1\" {Loop} }} }}", "a");
+        rig.Run(0.05);
+
+        Assert.Equal(2, bus.Room.Preset);
+        Assert.Equal(0.5, bus.Volume);
+        Assert.True(bus.RoomActive);
+        Assert.Equal(new SoundscapeTool.Audio.Dsp.DspMixParams(0.4, 0.9, 90, 0.5), bus.CurrentMix);
+
+        // The loop started in the same tick as the room change, so it kept the previous range (0.2–0.8, level 0 → halved, 12 units away).
+        double firstLoop = (0.2 + (0.6 * 12 / 1440)) * 0.5;
+        var first = rig.Mixer.SnapshotVoices().Single();
+        Assert.Equal(firstLoop, first.DspMix, 5);
+
+        // A sound that starts afterwards uses the preset's range: ambient, 12 units away, level 0 <= db_min 90 -> halved.
+        rig.Play($"\"b\" {{ \"playlooping\" {{ \"volume\" \"1\" \"wave\" \"other.wav\" }} }}", "b");
+        rig.Run(0.05);
+        var second = rig.Mixer.SnapshotVoices().Single(v => v.Id != first.Id);
+        Assert.Equal((0.4 + (0.5 * 12 / 1440)) * 0.5, second.DspMix, 5);
+        Assert.Equal(firstLoop, first.DspMix, 5); // a running sound keeps the range it started with
+    }
+
     [Fact]
     public void RestartingForANewListenerStopsEverythingOfThePreviousRun()
     {
