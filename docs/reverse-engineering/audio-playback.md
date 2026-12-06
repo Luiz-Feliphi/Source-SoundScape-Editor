@@ -139,3 +139,16 @@ separados no preview; na engine, `S_AlterChannel` afeta só o primeiro encontrad
    soundscape; posições viram 4 cantos a raio R do jogador), `stopsoundscape`, `cl_soundscape_printdebuginfo`, todos com
    `FCVAR_CHEAT` (exigem `sv_cheats 1`). O canal de envio de comandos ao jogo (ex.: `-hijack`, RCON) é avaliado na Fase 2,
    ainda **não** comprovado.
+
+## Audio editor (loop points)
+
+The **Audio editor** tab cuts a long recording into separate sounds and saves them under the game's `sound/` folder.
+It is an original feature of this tool (not something observed in XBLAH's editor), built on what the engine's WAVE loader reads:
+
+- A WAVE loops only if it has a `cue ` chunk or a `smpl` chunk with a loop; the engine starts the loop at that sample and plays to the **end of the file** (the loop end is ignored). MP3 files never loop.
+- When a sound is marked as a loop, `WaveWriter` writes both chunks (cue point = loop start, one forward `smpl` loop ending at the last frame) so `WavDecoder`, and the engine, find it. A `playlooping` rule then repeats it from the loop start.
+- Adding a selection asks "Is this a loop?" (GoldWave-style); the loop starts at the beginning of the sound unless moved with **Loop starts here**.
+- Output is 16-bit PCM, optionally mixed to mono. Names and folders are validated (no `..`, no path separators in names), existing files are only replaced after confirmation, and files are written through a temporary file.
+- Waveform: wheel scrolls, Ctrl+wheel zooms at the pointer, middle button pans; a 256-frame min/max table keeps long files fast.
+
+Not verified by ear or in-game: the saved loops were checked by re-decoding the written files, not by playing them in a Source game.

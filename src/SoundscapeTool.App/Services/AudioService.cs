@@ -115,6 +115,21 @@ public sealed class AudioService : IDisposable
         return result;
     }
 
+    /// <summary>Plays an in-memory clip (the audio editor's selection) like <see cref="PlayFile"/>; a clip with a loop point repeats.</summary>
+    public bool PlayClip(AudioClip clip)
+    {
+        if (!EnsureOpen())
+        {
+            return false;
+        }
+
+        StopFile();
+        var (l, r) = EngineSpatializer.Compute(1.0, 0, 0, 0, fromPlayer: true, omni: false);
+        _fileVoice = _output!.Mixer.Play(clip, l, r, 100, tag: "file");
+        _output.Start();
+        return true;
+    }
+
     public void StopFile()
     {
         if (_fileVoice is not null && _output is not null)

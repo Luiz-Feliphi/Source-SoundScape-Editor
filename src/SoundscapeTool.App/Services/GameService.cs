@@ -91,6 +91,15 @@ public sealed class GameService
 
     public void SaveStore() => Store.Save();
 
+    /// <summary>Scans the active game again (after sounds were written to its folder).</summary>
+    public void Reindex()
+    {
+        if (Active is { } active)
+        {
+            _ = SetActiveAsync(active, forceRebuild: true);
+        }
+    }
+
     /// <summary>Makes a game active and (re)builds indexes in the background: the active one first, then the others.</summary>
     public Task SetActiveAsync(GameInstallation? installation, bool forceRebuild = false)
     {

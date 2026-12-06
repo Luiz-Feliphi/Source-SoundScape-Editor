@@ -120,6 +120,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         Audio = new AudioService(path => Game.ReadFile(path));
         Preview = new PreviewViewModel(this, Audio, Settings);
         Assets = new AssetBrowserViewModel(this, Game, Audio);
+        AudioEditor = new AudioEditorViewModel(this);
         _checker = Game.CreateChecker();
         _validateTimer = new DispatcherTimer(TimeSpan.FromMilliseconds(300), DispatcherPriority.Background, (_, _) => Validate());
         _textTimer = new DispatcherTimer(TimeSpan.FromMilliseconds(500), DispatcherPriority.Background, (_, _) => ApplyPendingText());
@@ -141,6 +142,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     public AudioService Audio { get; }
 
     public PreviewViewModel Preview { get; }
+
+    public AudioEditorViewModel AudioEditor { get; }
 
     public AssetBrowserViewModel Assets { get; }
 
@@ -804,6 +807,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
         _checker = Game.CreateChecker();
         Assets.OnGameChanged();
+        AudioEditor.OnGameChanged();
         OnPropertyChanged(nameof(GameStatus));
         ApplyReferences();
         ScheduleValidate();

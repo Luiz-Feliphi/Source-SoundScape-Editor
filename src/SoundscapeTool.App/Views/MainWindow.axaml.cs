@@ -82,6 +82,8 @@ public partial class MainWindow : Window, IDialogs
 
         AddHandler(DragDrop.DragOverEvent, OnDragOver);
         AddHandler(DragDrop.DropEvent, OnDrop);
+        LeftTabs.SelectionChanged += OnLeftTabChanged;
+        WaveView.ViewportChanged += UpdateWaveScroll;
         Closing += OnClosing;
     }
 
@@ -89,6 +91,11 @@ public partial class MainWindow : Window, IDialogs
     public ScriptEditorAssist Assist { get; }
 
     private MainViewModel? Vm => DataContext as MainViewModel;
+
+    // Controls inside the tab pages are looked up by name; the IDE does not always generate fields for them.
+    private WaveformControl WaveView => this.FindControl<WaveformControl>("Waveform")!;
+
+    private Avalonia.Controls.Primitives.ScrollBar WaveBar => this.FindControl<Avalonia.Controls.Primitives.ScrollBar>("WaveScroll")!;
 
     protected override void OnDataContextChanged(EventArgs e)
     {
@@ -99,6 +106,7 @@ public partial class MainWindow : Window, IDialogs
         }
 
         vm.TextReplaced += SetEditorText;
+        WaveView.Editor = vm.AudioEditor;
         vm.LayoutResetRequested += ApplyLayout;
         vm.PropertyChanged += (_, args) =>
         {
@@ -207,7 +215,7 @@ public partial class MainWindow : Window, IDialogs
             return;
         }
 
-        if (vm.ShowLeft)
+        if (vm.ShowLeft && _narrowLeftWidth is null)
         {
             vm.Settings.LeftPanelWidth = BodyGrid.ColumnDefinitions[0].ActualWidth;
         }
@@ -285,6 +293,63 @@ public partial class MainWindow : Window, IDialogs
 
     public void ShowAssets() => LeftTabs.SelectedIndex = 1;
 
+    public void ShowAudioEditor() => LeftTabs.SelectedIndex = AudioEditorTab;
+
+    private const int AudioEditorTab = 2;
+    private const double AudioEditorWidth = 640;
+    private double? _narrowLeftWidth;
+
+    /// <summary>The waveform needs room: the left panel widens while the Audio editor tab is shown and goes back afterwards.</summary>
+    private void OnLeftTabChanged(object? sender, SelectionChangedEventArgs e)
+    {
+        if (e.Source != LeftTabs)
+        {
+            return;
+        }
+
+        var column = BodyGrid.ColumnDefinitions[0];
+        if (LeftTabs.SelectedIndex == AudioEditorTab)
+        {
+            if (_narrowLeftWidth is null && column.Width.Value >= 1)
+            {
+                _narrowLeftWidth = column.Width.Value;
+                if (column.Width.Value < AudioEditorWidth)
+                {
+                    column.Width = new GridLength(AudioEditorWidth);
+                }
+            }
+        }
+        else if (_narrowLeftWidth is { } narrow)
+        {
+            _narrowLeftWidth = null;
+            if (column.Width.Value >= 1)
+            {
+                column.Width = new GridLength(narrow);
+            }
+        }
+    }
+
+    private void OnWaveZoomIn(object? sender, RoutedEventArgs e) => WaveView.ZoomIn();
+
+    private void OnWaveZoomOut(object? sender, RoutedEventArgs e) => WaveView.ZoomOut();
+
+    private void OnWaveZoomFit(object? sender, RoutedEventArgs e) => WaveView.ZoomFit();
+
+    private void OnWaveZoomSelection(object? sender, RoutedEventArgs e) => WaveView.ZoomToSelection();
+
+    private void OnWaveScroll(object? sender, Avalonia.Controls.Primitives.ScrollEventArgs e) => WaveView.ScrollTo(e.NewValue);
+
+    private void UpdateWaveScroll()
+    {
+        var vp = WaveView.Viewport;
+        WaveBar.Minimum = 0;
+        WaveBar.Maximum = Math.Max(0, vp.TotalFrames - vp.VisibleFrames);
+        WaveBar.ViewportSize = vp.VisibleFrames;
+        WaveBar.SmallChange = vp.VisibleFrames * 0.1;
+        WaveBar.LargeChange = vp.VisibleFrames * 0.8;
+        WaveBar.Value = vp.StartFrame;
+    }
+
     // ------------------------------------------------------------------ asset drag and drop
 
     private void OnAssetPointerPressed(object? sender, PointerPressedEventArgs e)
@@ -324,12 +389,28 @@ public partial class MainWindow : Window, IDialogs
 
     private void OnDragOver(object? sender, DragEventArgs e)
     {
-        e.DragEffects = e.DataTransfer.Contains(WaveFormat) && FindDropTarget(e.Source) is not null ? DragDropEffects.Copy : DragDropEffects.None;
+        bool audio = FindDropTarget(e.Source) is AudioDropTarget;
+        e.DragEffects = (e.DataTransfer.Contains(WaveFormat) && FindDropTarget(e.Source) is not null) || (audio && e.DataTransfer.Contains(DataFormat.File))
+            ? DragDropEffects.Copy : DragDropEffects.None;
     }
 
     private void OnDrop(object? sender, DragEventArgs e)
     {
         _dragStart = null;
+        if (Vm is { } main && FindDropTarget(e.Source) is AudioDropTarget)
+        {
+            if (e.DataTransfer.TryGetValue(WaveFormat) is { } soundPath)
+            {
+                _ = main.AudioEditor.OpenGameSoundAsync(soundPath);
+            }
+            else if (e.DataTransfer.TryGetFiles()?.Select(f => f.TryGetLocalPath()).FirstOrDefault(p => p is not null) is { } file)
+            {
+                _ = main.AudioEditor.OpenFileAsync(file);
+            }
+
+            return;
+        }
+
         if (e.DataTransfer.TryGetValue(WaveFormat) is not { } wave || Vm is not { } vm)
         {
             return;
@@ -363,6 +444,11 @@ public partial class MainWindow : Window, IDialogs
                 rule ??= r;
             }
 
+            if (v is Control { Name: "AudioDropZone" })
+            {
+                return new AudioDropTarget();
+            }
+
             if (v is Control { Name: "RulesDropZone" })
             {
                 return new RulesDropTarget(rule);
@@ -389,6 +475,8 @@ public partial class MainWindow : Window, IDialogs
 
     /// <summary>The rule list, with the rule under the pointer (if any).</summary>
     private sealed record RulesDropTarget(RuleViewModel? Rule);
+
+    private sealed record AudioDropTarget;
 
     private void OnAssetDoubleTapped(object? sender, TappedEventArgs e)
     {
@@ -447,12 +535,14 @@ public partial class MainWindow : Window, IDialogs
         {
             Title = title,
             AllowMultiple = true,
-            FileTypeFilter = new[]
-            {
-                new FilePickerFileType("Soundscape scripts") { Patterns = new[] { "soundscapes*.txt" } },
-                new FilePickerFileType("Text files") { Patterns = new[] { "*.txt" } },
-                FilePickerFileTypes.All,
-            },
+            FileTypeFilter = title.Contains("sound", StringComparison.OrdinalIgnoreCase) && !title.Contains("soundscape", StringComparison.OrdinalIgnoreCase)
+                ? new[] { new FilePickerFileType("Sounds") { Patterns = new[] { "*.wav", "*.mp3" } }, FilePickerFileTypes.All }
+                : new[]
+                {
+                    new FilePickerFileType("Soundscape scripts") { Patterns = new[] { "soundscapes*.txt" } },
+                    new FilePickerFileType("Text files") { Patterns = new[] { "*.txt" } },
+                    FilePickerFileTypes.All,
+                },
         });
         return files.Select(f => f.TryGetLocalPath()).Where(p => p is not null).Select(p => p!).ToList();
     }
