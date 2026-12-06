@@ -164,8 +164,144 @@ public class DspTests
     {
         var notes = new List<string>();
         var channel = new DspChannel(Rate, 0.2, notes);
-        channel.SetPreset(Library, 3);
-        Assert.Contains("EFO", notes);
+        channel.SetPreset(DspPresetFile.Parse(SamplePresets + "{ 5 SIMPLE 0.2 0.7 0 0 80 0.5 { PTC 1 2 3 4 } }"), 5);
+        Assert.Contains("PTC", notes);
+    }
+
+    private static IDspProcessor Build(string line) =>
+        DspFactory.Create(DspPresetFile.Parse("{ 0 SIMPLE 0.2 0.7 0 0 80 0.5 " + line + " }").Find(0)!.Processors[0], Rate, new List<string>());
+
+    [Fact]
+    public void An_LFO_outputs_its_table_as_a_tone_at_the_requested_rate_ignoring_the_input()
+    {
+        var lfo = Build("{ LFO SIN 3000.0 0.0 0.25 }");
+        var y = Enumerable.Range(0, Rate).Select(_ => lfo.Process(1f)).ToArray();
+
+        // Peak = 16383 * 0.25 / 32768, never negative (the engine's table is unipolar), and the input has no say.
+        Assert.InRange(y.Max(), 0.12, 0.126);
+        Assert.True(y.Min() >= 0);
+        int crossings = 0;
+        double mean = y.Average();
+        for (int i = 1; i < y.Length; i++)
+        {
+            if ((y[i - 1] < mean) != (y[i] < mean))
+            {
+                crossings++;
+            }
+        }
+
+        Assert.InRange(crossings / 2.0, 2950, 3050); // cycles in one second
+    }
+
+    [Fact]
+    public void A_one_shot_LFO_stops_at_the_end_of_its_table()
+    {
+        var lfo = Build("{ LFO LIN_IN 100.0 1.0 1.0 }");
+        float last = 0;
+        for (int i = 0; i < Rate; i++)
+        {
+            last = lfo.Process(0);
+        }
+
+        float again = lfo.Process(0);
+        Assert.Equal(last, again);
+        Assert.True(last > 0.4f);
+    }
+
+    [Fact]
+    public void An_EFO_gate_passes_loud_sound_and_closes_on_quiet_sound()
+    {
+        var gate = Build("{ EFO -30 20.0 200.0 }");
+        float Tone(int n) => 0.5f * MathF.Sin(n * 0.2f);
+
+        // Loud: after the attack ramp the gate is fully open and the signal is untouched.
+        float last = 0;
+        int count = Rate;
+        for (int n = 0; n < count; n++)
+        {
+            last = gate.Process(Tone(n));
+        }
+
+        Assert.Equal(Tone(count - 1), last, 6);
+
+        // Quiet (-60 dB, under the -30 dB threshold): once the envelope falls, the decay ramp closes the gate completely.
+        float quiet = 0;
+        for (int n = 0; n < Rate * 4; n++)
+        {
+            quiet = gate.Process(0.0005f * MathF.Sin(n * 0.2f));
+        }
+
+        Assert.Equal(0f, quiet);
+    }
+
+    [Fact]
+    public void An_EFO_gate_reopens_with_an_attack_ramp()
+    {
+        var gate = Build("{ EFO -30 20.0 200.0 }");
+        for (int n = 0; n < Rate * 4; n++)
+        {
+            gate.Process(0.0005f);
+        }
+
+        // A loud burst: the envelope needs time to reach the threshold, then the gain rises over the 20 ms attack.
+        var outs = new List<float>();
+        for (int n = 0; n < Rate / 2; n++)
+        {
+            outs.Add(gate.Process(0.5f));
+        }
+
+        Assert.Equal(0f, outs[0]);
+        Assert.Equal(0.5f, outs[^1], 5);
+        int firstSound = outs.FindIndex(v => v > 0);
+        Assert.InRange(outs[firstSound], 0f, 0.5f);
+        Assert.True(outs.Skip(firstSound).Take(200).Zip(outs.Skip(firstSound + 1), (a, b) => b >= a - 1e-6f).All(v => v));
+    }
+
+    [Fact]
+    public void A_static_MDY_is_a_pure_delay_and_the_mix_blends_the_dry_signal()
+    {
+        var full = Build("{ MDY DLINEAR 100 0.0 1.0 0 0 0 LO 0 0 50 1.0 }");
+        var half = Build("{ MDY DLINEAR 100 0.0 1.0 0 0 0 LO 0 0 50 0.5 }");
+        int d = Q.MsToSamples(100, Rate);
+        var a = new float[d + 2];
+        var b = new float[d + 2];
+        for (int n = 0; n < a.Length; n++)
+        {
+            float x = n == 0 ? 1f : 0f;
+            a[n] = full.Process(x);
+            b[n] = half.Process(x);
+        }
+
+        Assert.Equal(0f, a[0]);
+        Assert.Equal(1f, a[d], 5);
+        Assert.Equal(0.5f, b[0], 5); // half dry
+        Assert.Equal(0.5f, b[d], 5); // half wet
+    }
+
+    [Fact]
+    public void A_modulated_MDY_moves_its_delay_and_stays_finite()
+    {
+        var mdy = Build("{ MDY PLAIN 500.0 0.4 1.0 0 0 0 LO 20.0 0.5 15 1.0 }");
+        var rnd = new Random(1);
+        float peak = 0;
+        for (int n = 0; n < Rate * 5; n++)
+        {
+            float y = mdy.Process((float)(rnd.NextDouble() - 0.5));
+            Assert.True(float.IsFinite(y));
+            peak = Math.Max(peak, Math.Abs(y));
+        }
+
+        Assert.True(peak > 0 && peak < 10);
+    }
+
+    [Fact]
+    public void LFO_EFO_and_MDY_are_no_longer_reported_as_unported()
+    {
+        var notes = new List<string>();
+        var library = DspPresetFile.Parse(SamplePresets + "{ 5 LINEAR 0.2 0.7 0 0 80 0.5 { LFO SIN 3000 0 0.25 } { EFO -30 20 200 } { MDY PLAIN 100 0.0 1.0 0 0 0 LO 0 0 50 1.0 } { PTC 1 2 3 4 } }");
+        var channel = new DspChannel(Rate, 0.2, notes);
+        channel.SetPreset(library, 5);
+        Assert.Equal(new[] { "PTC" }, notes);
     }
 
     [Fact]

@@ -211,6 +211,42 @@ internal sealed class Delay : IDspProcessor
 
     public int Size => _d;
 
+    /// <summary>The full delay, which a modulated delay never exceeds (<c>D0</c>).</summary>
+    public int MaxDelay => _d0;
+
+    /// <summary><c>DLY_ChangeVal</c>: moves the main tap (never beyond the full delay).</summary>
+    public void SetTap(int t) => _t = Math.Min(t, _d0);
+
+    /// <summary>
+    /// <c>DLY_GetNextXfade</c> for plain and linear delays: reads the old and new tap and blends them by
+    /// <paramref name="blend"/> (0–1). Other types play without the glide.
+    /// </summary>
+    public float ProcessCrossfade(float x, int newTap, float blend)
+    {
+        if (_type is not (Plain or Linear))
+        {
+            return Process(x);
+        }
+
+        float s = Tap(_t);
+        s += (Tap(Math.Min(newTap, _d0)) - s) * blend;
+        float result;
+        if (_type == Linear)
+        {
+            result = s;
+            _w[_p] = x;
+        }
+        else
+        {
+            float o = x + (_a * s);
+            _w[_p] = o;
+            result = o * _b;
+        }
+
+        Advance();
+        return result;
+    }
+
     private float Tap(int t)
     {
         int pout = _p + t;
@@ -651,13 +687,24 @@ internal static class DspFactory
                 return amp;
             }
 
+            case "LFO":
+                return new Lfo((int)Q.Param(spec, 0, 0, 8), Q.Param(spec, 1, 0, 16000), Q.Param(spec, 2, 0, 1) > 0, Q.Param(spec, 3, 0, 10), rate);
+            case "EFO":
+                return new EnvelopeGate(Q.Param(spec, 0, -140, 0), Q.Param(spec, 1, 0, 20000), Q.Param(spec, 2, 0, 20000), Q.Param(spec, 3, 0, 1) > 0, rate);
+            case "MDY":
+            {
+                double modRate = Q.Param(spec, 8, 0.01, 200);
+                double modTime = modRate != 0 ? 1.0 / modRate : 0;
+                return new ModulatedDelay(CreateDelay(spec, rate), rate, Q.Param(spec, 10, 0.01, 100) / 1000.0, modTime, Q.Param(spec, 9, 0, 1), Q.Param(spec, 11, 0, 1));
+            }
+
             default:
                 notes.Add(spec.Type);
                 return new PassThrough(spec.Type);
         }
     }
 
-    private static IDspProcessor CreateDelay(DspProcessorSpec spec, int rate)
+    private static Delay CreateDelay(DspProcessorSpec spec, int rate)
     {
         int type = (int)spec.Get(0);
         double delay = Math.Abs(Q.Param(spec, 1, -1, 1000));

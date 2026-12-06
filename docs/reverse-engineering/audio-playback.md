@@ -114,7 +114,13 @@ na UI como "GAME STATE". Fontes: `c_soundscape.cpp` (`StartNewSoundscape`, `Proc
   som ambiente = 12 unidades, nível 0). Cada som guarda a faixa de mix que o preset tinha **quando começou**; um preset trocado no mesmo tick vale só para os próximos.
 - `dsp 1` (sala automática) precisa da geometria do mapa: sem ela o preset automático é 0 e a sala fica seca (como a engine sem detecção).
 
-**Ainda não portado** (passam o sinal sem alteração e a UI lista): **LFO, MDY (atraso modulado), EFO (gate), PTC, CRS, ENV** — presets 16, 35–37, 39, 40, 44–48 e 101;
+**LFO, EFO e MDY** (`DspModulators.cs`): LFO é o oscilador de tabela (512 amostras + 1 zerada, passo em ponto fixo de 20 bits); como processador de cadeia
+ignora a entrada e emite a onda unipolar, que é o zumbido dos presets "shock muffle" (35–37). EFO é o seguidor de envelope com gate
+(histerese de 1000, rampas de ataque e decaimento, decaimento exponencial opcional; sem limiar a saída é o envelope). MDY é o atraso cujo tempo salta para um
+valor aleatório menor e desliza por crossfade (só nos tipos PLAIN e DLINEAR; os demais tocam sem o deslize). Rampas e constante de tempo do envelope
+seguem a taxa do dispositivo. Divergência da engine: após o fim de um LFO one-shot a engine lê além da tabela; aqui mantém-se o último valor.
+
+**Ainda não portado** (passam o sinal sem alteração e a UI lista): **PTC, CRS, ENV** —
 modulação do RVA (`fmoddly`) e do AMP; presets de duração limitada (`duration > 0`); `dsp_water`, `dsp_facingaway`, `dsp_speaker`, `dsp_spatial`; configurações
 de saída surround; bypass `#` (CHAR_DRYMIX); **grupos do `soundmixer`** (só o valor de `snd_soundmixer` é rastreado).
 
