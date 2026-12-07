@@ -9,12 +9,56 @@
         Icon="avares://SoundscapeTool/Assets/SoundScapeEditor-logo.ico"
         Width="1180" Height="780" MinWidth="860" MinHeight="560"
         Background="{StaticResource SurfaceBrush}"
-        WindowStartupLocation="CenterOwner">
+        WindowStartupLocation="CenterOwner"
+        DragDrop.AllowDrop="True">
 
-  <Grid ColumnDefinitions="230,6,*" Margin="8">
-    <!-- ===== the effects, by category ===== -->
+  <Window.Styles>
+    <Style Selector="Border#SourcesZone.dropok">
+      <Setter Property="BorderBrush" Value="{StaticResource AccentBrush}" />
+      <Setter Property="BorderThickness" Value="2" />
+    </Style>
+    <Style Selector="TextBlock.active">
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="Foreground" Value="{StaticResource AccentBrush}" />
+    </Style>
+    <Style Selector="Border#SourcesZone.dropbad">
+      <Setter Property="BorderBrush" Value="{StaticResource ErrorBrush}" />
+      <Setter Property="BorderThickness" Value="2" />
+    </Style>
+  </Window.Styles>
+
+  <Grid ColumnDefinitions="260,6,*" Margin="8">
+    <!-- ===== the sounds to process, then the effects by category ===== -->
     <DockPanel Grid.Column="0">
       <TextBlock DockPanel.Dock="Top" Text="EFFECTS STUDIO" Classes="header" Margin="4,2,0,8" />
+      <Border x:Name="SourcesZone" DockPanel.Dock="Top" Margin="0,0,0,8" Padding="6" CornerRadius="6" Background="{StaticResource PanelBrush}"
+              BorderBrush="{StaticResource BorderBrushSoft}" BorderThickness="1">
+        <DockPanel>
+          <TextBlock DockPanel.Dock="Top" Text="SOURCES" Classes="header" FontSize="10.5" Margin="2,0,0,4" />
+          <TextBlock DockPanel.Dock="Top" x:Name="DropHint" Classes="muted" FontSize="11" TextWrapping="Wrap" Margin="2,0,2,4" IsVisible="{Binding !HasSources}"
+                     Text="Drag sounds here from the Asset Browser (or WAV/MP3 files from Explorer). Double-click one to load it into the Audio editor: every effect processes that sound." />
+          <Border DockPanel.Dock="Bottom" Height="2" Background="{StaticResource AccentBrush}" IsVisible="{Binding InsertAtEnd}" Margin="0,2,0,0" />
+          <ListBox x:Name="SourcesList" ItemsSource="{Binding Sources}" SelectedItem="{Binding SelectedSource}" MaxHeight="210" IsVisible="{Binding HasSources}"
+                   Background="Transparent" AutomationProperties.Name="Sources" DoubleTapped="OnSourceDoubleTapped">
+            <ListBox.ItemTemplate>
+              <DataTemplate DataType="vm:StudioSource">
+                <Grid RowDefinitions="Auto,Auto,Auto" ColumnDefinitions="*,Auto" Background="Transparent"
+                      PointerPressed="OnSourcePointerPressed" PointerMoved="OnSourcePointerMoved" ToolTip.Tip="{Binding Origin}">
+                  <Border Grid.ColumnSpan="2" Height="2" Background="{StaticResource AccentBrush}" IsVisible="{Binding InsertBefore}" Margin="0,0,0,2" />
+                  <TextBlock Grid.Row="1" Text="{Binding Name}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Classes.active="{Binding IsActive}" />
+                  <StackPanel Grid.Row="1" Grid.Column="1" Orientation="Horizontal" Spacing="1">
+                    <Button Classes="tool" Content="▲" FontSize="9" ToolTip.Tip="Move up" Command="{ReflectionBinding $parent[ListBox].DataContext.MoveSourceUpCommand}" CommandParameter="{Binding}" />
+                    <Button Classes="tool" Content="▼" FontSize="9" ToolTip.Tip="Move down" Command="{ReflectionBinding $parent[ListBox].DataContext.MoveSourceDownCommand}" CommandParameter="{Binding}" />
+                    <Button Classes="tool" Content="Load" FontSize="10.5" ToolTip.Tip="Load into the Audio editor: Before plays it, After and Apply process it" Command="{ReflectionBinding $parent[ListBox].DataContext.UseSourceCommand}" CommandParameter="{Binding}" />
+                    <Button Classes="tool" ToolTip.Tip="Remove from the list (the file is not touched)" Command="{ReflectionBinding $parent[ListBox].DataContext.RemoveSourceCommand}" CommandParameter="{Binding}"><PathIcon Data="{StaticResource IconDelete}" /></Button>
+                  </StackPanel>
+                  <TextBlock Grid.Row="2" Grid.ColumnSpan="2" Text="{Binding Origin}" Classes="muted" FontSize="10" TextTrimming="CharacterEllipsis" />
+                </Grid>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+        </DockPanel>
+      </Border>
       <ListBox ItemsSource="{Binding Items}" SelectedItem="{Binding SelectedItem}" Background="{StaticResource PanelBrush}" CornerRadius="6"
                AutomationProperties.Name="Effects">
         <ListBox.DataTemplates>

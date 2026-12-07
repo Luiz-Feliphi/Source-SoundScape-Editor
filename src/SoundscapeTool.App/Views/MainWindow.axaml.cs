@@ -53,7 +53,8 @@ public partial class MainWindow : Window, IDialogs
         </SyntaxDefinition>
         """;
 
-    private static readonly DataFormat<string> WaveFormat = DataFormat.CreateStringApplicationFormat("SoundscapeToolWave");
+    /// <summary>A game sound path (relative to sound/) dragged from the Asset Browser; the Effects Studio accepts it too.</summary>
+    public static readonly DataFormat<string> WaveFormat = DataFormat.CreateStringApplicationFormat("SoundscapeToolWave");
 
     private bool _closeConfirmed;
     private EditorView? _shownView;
@@ -505,6 +506,14 @@ public partial class MainWindow : Window, IDialogs
     {
         if (_dragStart is not { } start || _dragItem is not { } item)
         {
+            return;
+        }
+
+        // The button was released without a drag (a click): forget it, or merely hovering later would start a drag.
+        if (!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed)
+        {
+            _dragStart = null;
+            _dragItem = null;
             return;
         }
 

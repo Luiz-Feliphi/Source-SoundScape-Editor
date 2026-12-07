@@ -26,6 +26,15 @@ Open it from the Audio editor toolbar. It works on the selection, or on the whol
   without changing anything. **Live** re-renders while you move a slider. **Apply** is one undo step.
 - **Chain**: *Add to chain* stores the effect with its settings. Entries can be turned off, reordered, edited and
   removed. *Preview chain* and *Apply chain* process them in order, as one undo step.
+- **Sources**: drag sounds from the Asset Browser (or WAV/MP3 files from Explorer) anywhere onto the studio window. They
+  join the Sources list at the insertion line (the list scrolls when you drag near its edge). The drop zone turns orange
+  for a valid drag and red for one it refuses. Refused items, such as a `.txt` or a missing file, are named in the status
+  line. Entries reorder by dragging or with ▲/▼, and ✕ removes them. *Load* (or a double-click) puts a sound into the Audio
+  editor: from then on, Before plays it and After, Apply and the chain process it. The active entry is shown in orange.
+  When the editor is empty, the first drop loads at once. Only the reference is kept: the file is read into memory and is
+  never moved, renamed or written. If the editor holds unapplied edits, loading another sound asks first, because it would
+  discard them and their undo history.
+- **Ctrl+Z / Ctrl+Y** in the studio window undo and redo the last Apply.
 
 ### The graphs are measured, not drawn
 
@@ -62,7 +71,9 @@ So when a parameter does nothing, the graph shows it.
 - One track only: there is no multi-track mixing. There is no pencil (sample drawing) tool.
 - Noise reduction learns the noise from the quietest 10 % of the audio. With no quiet part it reduces little.
 - Undo restores the audio but not the envelope points that were applied.
-- The effect chain is not saved in `.ssp` files; the envelope is.
+- The effect chain is not saved in `.ssp` files; the envelope is. The Sources list is not saved either: it lasts while the
+  app runs, across closing and reopening the studio.
+- Sources are processed one at a time, the one loaded in the editor. There is no batch "apply the chain to every source".
 
 ## Spatial Preview
 

@@ -261,6 +261,17 @@ public sealed partial class EffectsStudioViewModel : ObservableObject
         _selectedEffect = EffectCatalog.Get("reverb");
         _selectedItem = _selectedEffect;
         LoadParameters(_selectedEffect.Defaults());
+        _editor.ClipLoaded += () =>
+        {
+            if (!_loadingSource)
+            {
+                // Another sound was opened in the editor: none of the listed sources is the one being processed now.
+                foreach (var s in Sources)
+                {
+                    s.IsActive = false;
+                }
+            }
+        };
         _editor.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName is nameof(AudioEditorViewModel.EffectTargetText))
@@ -268,10 +279,14 @@ public sealed partial class EffectsStudioViewModel : ObservableObject
                 OnPropertyChanged(nameof(TargetText));
                 RefreshGraph();
             }
+
         };
     }
 
     public IReadOnlyList<object> Items { get; }
+
+    /// <summary>The Audio editor whose sound the studio processes (its undo takes back an Apply).</summary>
+    public AudioEditorViewModel Editor => _editor;
 
     public ObservableCollection<EffectParameterViewModel> Parameters { get; } = new();
 
@@ -402,6 +417,10 @@ public sealed partial class EffectsStudioViewModel : ObservableObject
             _editor.PlayPreview(piece, offset, "Playing the original (before).");
             Status = "Before: the original audio.";
         }
+        else
+        {
+            Status = "Nothing to play: drop a sound on Sources (or open one in the Audio editor) first.";
+        }
     }
 
     [RelayCommand]
@@ -420,7 +439,7 @@ public sealed partial class EffectsStudioViewModel : ObservableObject
 
         if (_editor.PreviewSource(out int offset) is not { } piece)
         {
-            Status = "Open a sound in the Audio editor first.";
+            Status = "Nothing to preview: drop a sound on Sources (or open one in the Audio editor) first.";
             return;
         }
 
@@ -450,6 +469,10 @@ public sealed partial class EffectsStudioViewModel : ObservableObject
         Status = $"After: {what}" + (LivePreview && !chainOnly ? " (live: changes restart the preview)." : ".");
     }
 
+    private string NotApplied() => _editor.HasClip
+        ? "Not applied: the Audio editor is busy with another operation. Try again when it finishes."
+        : "Nothing to apply to: drop a sound on Sources (or open one in the Audio editor) first.";
+
     private List<(AudioEffect, Dictionary<string, double>)> ChainSteps() =>
         Chain.Where(c => c.Enabled).Select(c => (c.Effect, new Dictionary<string, double>(c.Values))).ToList();
 
@@ -460,8 +483,9 @@ public sealed partial class EffectsStudioViewModel : ObservableObject
         _previewing = false;
         var effect = SelectedEffect;
         var values = Values();
-        await _editor.ApplyEffectAsync(effect.Name, (clip, range) => effect.Apply(clip, range, values));
-        Status = $"{effect.Name} applied. Undo (Ctrl+Z in the editor) takes it back.";
+        Status = await _editor.ApplyEffectAsync(effect.Name, (clip, range) => effect.Apply(clip, range, values))
+            ? $"{effect.Name} applied. Ctrl+Z (here or in the editor) takes it back."
+            : NotApplied();
         RefreshGraph();
     }
 
@@ -485,14 +509,15 @@ public sealed partial class EffectsStudioViewModel : ObservableObject
 
         _previewing = false;
         string label = "Chain: " + string.Join(" → ", steps.Select(s => s.Item1.Name));
-        await _editor.ApplyEffectAsync(label, (clip, range) =>
+        Status = await _editor.ApplyEffectAsync(label, (clip, range) =>
         {
             foreach (var (effect, values) in steps)
             {
                 effect.Apply(clip, range, values);
             }
-        });
-        Status = $"{label} applied as one undo step.";
+        })
+            ? $"{label} applied as one undo step."
+            : NotApplied();
         RefreshGraph();
     }
 

@@ -407,11 +407,12 @@ public sealed partial class AudioEditorViewModel
     /// <summary>The selection, or null (meaning the whole sound) when nothing is selected.</summary>
     private FrameRange? EffectRange() => HasSelection ? SelectionRange : null;
 
-    private async Task RunEffectAsync(string label, Action<AudioClip, FrameRange?> effect, bool? preview = null)
+    /// <returns>True when the effect changed the sound (false: no sound, previewed only, or the edit did not run).</returns>
+    private async Task<bool> RunEffectAsync(string label, Action<AudioClip, FrameRange?> effect, bool? preview = null)
     {
         if (Clip is null)
         {
-            return;
+            return false;
         }
 
         var range = EffectRange();
@@ -421,7 +422,7 @@ public sealed partial class AudioEditorViewModel
             var piece = ClipEditing.Slice(Clip, r, LoopPlayback ? 0 : -1, Mono);
             effect(piece, null);
             StartPlayback(piece, r.Start, $"Previewing {label} — not applied. Turn off Preview to apply it.");
-            return;
+            return false;
         }
 
         if (await ApplyEditAsync(label, c =>
@@ -433,7 +434,10 @@ public sealed partial class AudioEditorViewModel
         {
             Status = $"{label}: applied to the {(range is null ? "whole sound" : "selection")}."
                 + (_clipped > 0 ? $" Warning: {_clipped} samples are at full scale (clipping)." : string.Empty);
+            return true;
         }
+
+        return false;
     }
 
     [RelayCommand(CanExecute = nameof(CanEdit))]

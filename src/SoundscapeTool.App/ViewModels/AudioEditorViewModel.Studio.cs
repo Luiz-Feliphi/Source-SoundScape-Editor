@@ -303,5 +303,6 @@ public sealed partial class AudioEditorViewModel
     public void PlayPreview(AudioClip piece, int offset, string status) => StartPlayback(piece, offset, status);
 
     /// <summary>Applies an effect (or chain) to the selection or the whole sound as one undo step, off the UI thread.</summary>
-    public Task ApplyEffectAsync(string label, Action<AudioClip, FrameRange?> effect) => RunEffectAsync(label, effect, preview: false);
+    /// <returns>True when the sound changed.</returns>
+    public Task<bool> ApplyEffectAsync(string label, Action<AudioClip, FrameRange?> effect) => RunEffectAsync(label, effect, preview: false);
 }

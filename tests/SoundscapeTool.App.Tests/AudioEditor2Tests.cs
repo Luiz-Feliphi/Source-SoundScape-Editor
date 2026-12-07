@@ -11,14 +11,14 @@ namespace SoundscapeTool.App.Tests;
 /// <summary>Launch arguments, single-instance forwarding, .ssp compatibility, the Spatial Preview and the Effects Studio wiring.</summary>
 public sealed class AudioEditor2Tests
 {
-    private static string TempFolder(string name = "")
+    internal static string TempFolder(string name = "")
     {
         string dir = Path.Combine(Path.GetTempPath(), "sstool-uitest-files", Guid.NewGuid().ToString("N"), name);
         Directory.CreateDirectory(dir);
         return dir;
     }
 
-    private static string WriteWave(string path, int frames = 4410)
+    internal static string WriteWave(string path, int frames = 4410)
     {
         using var ms = new MemoryStream();
         using (var w = new BinaryWriter(ms, System.Text.Encoding.ASCII, leaveOpen: true))
