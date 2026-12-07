@@ -447,9 +447,28 @@ public sealed partial class PreviewViewModel : ObservableObject, IDisposable
 
     public void OnSelectionChanged(Soundscape? soundscape)
     {
-        if (IsPlaying && FollowSelection && soundscape is not null && !string.Equals(soundscape.Name, PlayingName, StringComparison.OrdinalIgnoreCase))
+        if (!(IsPlaying || IsPaused) || (soundscape is not null && string.Equals(soundscape.Name, PlayingName, StringComparison.OrdinalIgnoreCase)))
+        {
+            return;
+        }
+
+        // Follow on: switch like walking into another env_soundscape. Otherwise (or a file, not a soundscape, picked): stop.
+        if (FollowSelection && soundscape is not null && !IsPaused)
         {
             _ = StartAsync(soundscape, restart: false);
+        }
+        else
+        {
+            Stop();
+        }
+    }
+
+    /// <summary>Stops the preview, if it plays: used when the user moves to another part of the app.</summary>
+    public void StopIfPlaying()
+    {
+        if (IsPlaying || IsPaused)
+        {
+            Stop();
         }
     }
 

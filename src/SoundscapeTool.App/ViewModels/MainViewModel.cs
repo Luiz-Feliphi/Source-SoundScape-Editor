@@ -140,6 +140,13 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     [ObservableProperty]
     private int _leftTab;
 
+    // Each left tab is its own session: leave nothing playing behind it.
+    partial void OnLeftTabChanged(int value)
+    {
+        Preview.StopIfPlaying();
+        AudioEditor.Stop();
+    }
+
     [ObservableProperty]
     private int _bottomTab;
 
