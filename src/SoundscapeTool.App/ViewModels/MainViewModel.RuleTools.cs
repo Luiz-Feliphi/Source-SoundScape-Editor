@@ -169,7 +169,7 @@ public sealed partial class MainViewModel
         var lines = RuleTools.Compare(source, target.Rule);
         if (lines.Count == 0)
         {
-            await Dialogs.ShowMessageAsync("Compare rules", "The copied rule and the selected rule are the same.");
+            await Dialogs.ShowMessageAsync("Compare rules", "The copied rule and the selected rule are the same. To compare two different rules, select the other rule first.");
             return;
         }
 

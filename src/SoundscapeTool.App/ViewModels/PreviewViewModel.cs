@@ -463,15 +463,6 @@ public sealed partial class PreviewViewModel : ObservableObject, IDisposable
         }
     }
 
-    /// <summary>Stops the preview, if it plays: used when the user moves to another part of the app.</summary>
-    public void StopIfPlaying()
-    {
-        if (IsPlaying || IsPaused)
-        {
-            Stop();
-        }
-    }
-
     /// <summary>
     /// The listener changed (preset, distance, position): start over with the new setup instead of switching soundscapes,
     /// which would let the old sounds fade out and finish next to the new ones. Waits for the value to settle.

@@ -53,7 +53,7 @@ public sealed class AppSettings
 
     public bool LiveUpdate { get; set; } = true;
 
-    public bool FollowSelection { get; set; }
+    public bool FollowSelection { get; set; } = true;
 
     public string ListenerPreset { get; set; } = "console";
 

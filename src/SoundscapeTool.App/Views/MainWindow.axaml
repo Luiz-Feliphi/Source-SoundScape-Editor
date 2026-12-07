@@ -107,6 +107,10 @@
           <MenuItem Header="Save a_ll" Command="{Binding SaveAllCommand}" />
           <MenuItem Header="_Close file" Command="{Binding CloseFileCommand}" />
           <Separator />
+          <MenuItem Header="Open _progress…" ToolTip.Tip="Open a SoundScapeProgress file (.ssp): every open file and the Audio editor's work" Command="{Binding OpenProgressCommand}" />
+          <MenuItem Header="Save p_rogress" ToolTip.Tip="Save the whole session (.ssp). Autosaved every 5 minutes." Command="{Binding SaveProgressCommand}" />
+          <MenuItem Header="Save progress as…" Command="{Binding SaveProgressAsCommand}" />
+          <Separator />
           <MenuItem Header="E_xit" Click="OnExit" />
         </MenuItem>
         <MenuItem Header="_Edit">
@@ -198,6 +202,8 @@
                     <StackPanel Orientation="Horizontal" Spacing="6" ToolTip.Tip="{Binding Tooltip}" Background="Transparent">
                       <PathIcon Data="{StaticResource IconFile}" Width="12" Height="12" Foreground="{StaticResource AccentBrush}" />
                       <TextBlock Text="{Binding Title}" FontWeight="SemiBold" />
+                      <Ellipse Width="8" Height="8" Fill="{StaticResource WarningBrush}" VerticalAlignment="Center" IsVisible="{Binding IsDirty}"
+                               ToolTip.Tip="Unsaved changes" />
                       <TextBlock Text="read-only" Classes="muted" FontSize="11" IsVisible="{Binding IsReadOnly}" />
                       <StackPanel.ContextMenu>
                         <ContextMenu>
@@ -710,7 +716,7 @@
                   <Border Width="1" Background="{StaticResource BorderBrushSoft}" Margin="6,4" />
                   <Button Classes="tool" ToolTip.Tip="Copy rule (all of it, also as text)" AutomationProperties.Name="Copy rule" Command="{Binding CopyRuleCommand}"><PathIcon Data="{StaticResource IconCopy}" Foreground="{StaticResource AccentBrush}" /></Button>
                   <Button Classes="tool" ToolTip.Tip="Paste the copied rule after the selected one" AutomationProperties.Name="Paste rule" Command="{Binding PasteRuleCommand}"><PathIcon Data="{StaticResource IconPaste}" /></Button>
-                  <Button Classes="tool" Content="Compare" ToolTip.Tip="Compare the copied rule with the selected one, and copy values across" Command="{Binding CompareWithCopiedCommand}" />
+                  <Button Classes="tool" Content="Compare" ToolTip.Tip="Compare two rules: 1) select a rule and press Copy, 2) select another rule, 3) press Compare. Lists what differs and can copy the values across." Command="{Binding CompareWithCopiedCommand}" />
                   <Button Classes="tool" Content="Save as preset…" ToolTip.Tip="Keep the selected rule as a preset in the Add rule menu" Command="{Binding SaveRuleAsPresetCommand}" />
                   <Border Width="1" Background="{StaticResource BorderBrushSoft}" Margin="6,4" />
                   <Button Classes="tool" Content="Soundscape settings" ToolTip.Tip="DSP, sound mixer and name" Command="{Binding ShowSoundscapeSettingsCommand}" />

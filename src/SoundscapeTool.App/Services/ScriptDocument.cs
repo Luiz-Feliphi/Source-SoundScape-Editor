@@ -43,6 +43,18 @@ public sealed class ScriptDocument
     public static ScriptDocument FromText(string text, string? diskPath, string? origin) =>
         new(SoundscapeScript.Parse(text, diskPath), origin, diskPath is null);
 
+    /// <summary>Recreates a document from a progress file (.ssp), keeping its read-only and unsaved state.</summary>
+    public static ScriptDocument Restore(string text, string? path, string? origin, bool readOnly, bool dirty)
+    {
+        var doc = new ScriptDocument(SoundscapeScript.Parse(text, path), origin, readOnly);
+        if (dirty)
+        {
+            doc.History.MarkUnsaved();
+        }
+
+        return doc;
+    }
+
     public static ScriptDocument New(string? soundscapeName = "new.soundscape")
     {
         var script = SoundscapeScript.New();

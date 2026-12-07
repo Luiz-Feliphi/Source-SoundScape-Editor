@@ -23,7 +23,10 @@ public sealed partial class DocumentItem : ObservableObject
     [ObservableProperty]
     private bool _isExpanded = true;
 
-    public string Title => (Document.IsDirty ? "● " : string.Empty) + Document.FileName;
+    public string Title => Document.FileName;
+
+    /// <summary>Unsaved changes: the tree shows a dot after the file name, like VS Code's modified marker.</summary>
+    public bool IsDirty => Document.IsDirty;
 
     public string Tooltip => Document.Path ?? Document.Origin ?? "Not saved yet";
 
@@ -45,6 +48,7 @@ public sealed partial class DocumentItem : ObservableObject
     public void RefreshTitle()
     {
         OnPropertyChanged(nameof(Title));
+        OnPropertyChanged(nameof(IsDirty));
         OnPropertyChanged(nameof(Tooltip));
         OnPropertyChanged(nameof(IsReadOnly));
         foreach (var s in Soundscapes)

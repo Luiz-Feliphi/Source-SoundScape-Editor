@@ -636,7 +636,9 @@ public partial class MainWindow : Window, IDialogs
             Title = title,
             AllowMultiple = allowMultiple,
             SuggestedStartLocation = start,
-            FileTypeFilter = title.Contains("sound", StringComparison.OrdinalIgnoreCase) && !title.Contains("soundscape", StringComparison.OrdinalIgnoreCase)
+            FileTypeFilter = title.Contains("progress", StringComparison.OrdinalIgnoreCase)
+                ? new[] { new FilePickerFileType("SoundScapeProgress") { Patterns = new[] { "*" + ProgressFile.Extension } }, FilePickerFileTypes.All }
+                : title.Contains("sound", StringComparison.OrdinalIgnoreCase) && !title.Contains("soundscape", StringComparison.OrdinalIgnoreCase)
                 ? new[] { new FilePickerFileType("Sounds") { Patterns = new[] { "*.wav", "*.mp3" } }, FilePickerFileTypes.All }
                 : new[]
                 {
@@ -656,13 +658,16 @@ public partial class MainWindow : Window, IDialogs
 
     public async Task<string?> SaveFileAsync(string title, string suggestedName)
     {
+        bool progress = suggestedName.EndsWith(ProgressFile.Extension, StringComparison.OrdinalIgnoreCase);
         var file = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
         {
             Title = title,
             SuggestedFileName = suggestedName,
-            DefaultExtension = "txt",
+            DefaultExtension = progress ? ProgressFile.Extension.TrimStart('.') : "txt",
             ShowOverwritePrompt = true,
-            FileTypeChoices = new[] { new FilePickerFileType("Soundscape script") { Patterns = new[] { "*.txt" } } },
+            FileTypeChoices = progress
+                ? new[] { new FilePickerFileType("SoundScapeProgress") { Patterns = new[] { "*" + ProgressFile.Extension } } }
+                : new[] { new FilePickerFileType("Soundscape script") { Patterns = new[] { "*.txt" } } },
         });
         return file?.TryGetLocalPath();
     }

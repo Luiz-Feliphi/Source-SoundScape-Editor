@@ -140,12 +140,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     [ObservableProperty]
     private int _leftTab;
 
-    // Each left tab is its own session: leave nothing playing behind it.
-    partial void OnLeftTabChanged(int value)
-    {
-        Preview.StopIfPlaying();
-        AudioEditor.Stop();
-    }
+    // The soundscape preview keeps playing across tabs (browse Assets while listening); only the Audio editor's own clip stops.
+    partial void OnLeftTabChanged(int value) => AudioEditor.Stop();
 
     [ObservableProperty]
     private int _bottomTab;
