@@ -1,3 +1,5 @@
+<p align="center"><img width="128" height="128" style="text-align:center" alt="SoundScapeEditor-logo" src="https://github.com/user-attachments/assets/f0a24457-1aca-4fee-add6-456b8d28019f" /></p>
+
 # Soundscape Tool
 
 A free, open-source (AGPL-3.0-or-later) desktop editor for **Source Engine soundscapes** (`scripts/soundscapes_*.txt`). Open, edit,
