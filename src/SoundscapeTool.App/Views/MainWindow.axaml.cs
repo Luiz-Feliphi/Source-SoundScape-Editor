@@ -299,6 +299,56 @@ public partial class MainWindow : Window, IDialogs
 
     public void ShowAudioEditor() => LeftTabs.SelectedIndex = AudioEditorTab;
 
+    private SpatialPreviewWindow? _spatial;
+
+    /// <summary>Opens the Spatial Preview (one window) and makes it the preview's listener.</summary>
+    private void OnOpenSpatialPreview(object? sender, RoutedEventArgs e)
+    {
+        if (Vm is not { } vm)
+        {
+            return;
+        }
+
+        if (_spatial is null)
+        {
+            vm.Preview.Spatial.RefreshRules();
+            vm.Preview.Spatial.UseInPreviewCommand.Execute(null);
+            _spatial = new SpatialPreviewWindow { DataContext = vm.Preview.Spatial };
+            _spatial.Closed += (_, _) => _spatial = null;
+            _spatial.Show(this);
+        }
+        else
+        {
+            _spatial.Activate();
+        }
+    }
+
+    private EffectsStudioWindow? _effectsStudio;
+
+    /// <summary>Opens the Effects Studio (one window, brought to the front when already open).</summary>
+    private void OnOpenEffectsStudio(object? sender, RoutedEventArgs e)
+    {
+        if (Vm is not { } vm)
+        {
+            return;
+        }
+
+        if (_effectsStudio is null)
+        {
+            _effectsStudio = new EffectsStudioWindow { DataContext = vm.AudioEditor.Studio };
+            _effectsStudio.Closed += (_, _) =>
+            {
+                vm.AudioEditor.Stop();
+                _effectsStudio = null;
+            };
+            _effectsStudio.Show(this);
+        }
+        else
+        {
+            _effectsStudio.Activate();
+        }
+    }
+
     private const int AudioEditorTab = 2;
     private bool _inAudioEditorSession;
 
@@ -394,6 +444,7 @@ public partial class MainWindow : Window, IDialogs
             (false, false, Key.Delete) => ed.DeleteCommand,
             (true, false, Key.T) => ed.TrimCommand,
             (true, false, Key.I) => ed.SplitCommand,
+            (true, false, Key.D) => ed.DuplicateSelectionCommand,
             (true, false, Key.L) => ed.SilenceSelectionCommand,
             (true, false, Key.B) => ed.AddAsSoundCommand,
             (true, true, Key.B) => ed.AddAsLoopCommand,
@@ -478,25 +529,25 @@ public partial class MainWindow : Window, IDialogs
 
     private void OnDragOver(object? sender, DragEventArgs e)
     {
-        bool audio = FindDropTarget(e.Source) is AudioDropTarget;
-        e.DragEffects = (e.DataTransfer.Contains(WaveFormat) && FindDropTarget(e.Source) is not null) || (audio && e.DataTransfer.Contains(DataFormat.File))
+        // Files from Explorer can land anywhere: sounds on the Audio editor's drop zone, .ssp and scripts on the whole window.
+        e.DragEffects = (e.DataTransfer.Contains(WaveFormat) && FindDropTarget(e.Source) is not null) || e.DataTransfer.Contains(DataFormat.File)
             ? DragDropEffects.Copy : DragDropEffects.None;
     }
 
     private void OnDrop(object? sender, DragEventArgs e)
     {
         _dragStart = null;
-        if (Vm is { } main && FindDropTarget(e.Source) is AudioDropTarget)
+        var files = e.DataTransfer.TryGetFiles()?.Select(f => f.TryGetLocalPath()).OfType<string>().ToList() ?? new List<string>();
+        if (Vm is { } main && FindDropTarget(e.Source) is AudioDropTarget && e.DataTransfer.TryGetValue(WaveFormat) is { } soundPath)
         {
-            if (e.DataTransfer.TryGetValue(WaveFormat) is { } soundPath)
-            {
-                _ = main.AudioEditor.OpenGameSoundAsync(soundPath);
-            }
-            else if (e.DataTransfer.TryGetFiles()?.Select(f => f.TryGetLocalPath()).FirstOrDefault(p => p is not null) is { } file)
-            {
-                _ = main.AudioEditor.OpenFileAsync(file);
-            }
+            _ = main.AudioEditor.OpenGameSoundAsync(soundPath);
+            return;
+        }
 
+        if (Vm is { } opener && files.Count > 0)
+        {
+            // Same rules as the command line: scripts open as documents, a sound goes to the Audio editor, an .ssp replaces the session.
+            _ = opener.OpenLaunchFilesAsync(LaunchArguments.Classify(files));
             return;
         }
 

@@ -139,6 +139,75 @@ public static class ClipEditing
         return new AudioClip(samples, ch, clip.SampleRate, -1, clip.Format, clip.EngineSupported);
     }
 
+    /// <summary>The clip with <paramref name="range"/> replaced by <paramref name="samples"/> (interleaved, same channel count; any length).</summary>
+    public static AudioClip ReplaceRange(AudioClip clip, FrameRange range, float[] samples)
+    {
+        var r = Resolve(clip, range);
+        int ch = clip.Channels;
+        var result = new float[((clip.FrameCount - r.Length) * ch) + samples.Length];
+        Array.Copy(clip.Samples, 0, result, 0, r.Start * ch);
+        Array.Copy(samples, 0, result, r.Start * ch, samples.Length);
+        Array.Copy(clip.Samples, r.End * ch, result, (r.Start * ch) + samples.Length, (clip.FrameCount - r.End) * ch);
+        return new AudioClip(result, ch, clip.SampleRate, -1, clip.Format, clip.EngineSupported);
+    }
+
+    /// <summary>The clip with <paramref name="range"/> played <paramref name="times"/> times in a row (1 = unchanged).</summary>
+    public static AudioClip Repeat(AudioClip clip, FrameRange range, int times)
+    {
+        var piece = Slice(clip, range);
+        int n = Math.Max(1, times);
+        var all = new float[piece.Samples.Length * n];
+        for (int i = 0; i < n; i++)
+        {
+            Array.Copy(piece.Samples, 0, all, i * piece.Samples.Length, piece.Samples.Length);
+        }
+
+        return ReplaceRange(clip, range, all);
+    }
+
+    /// <summary>
+    /// Multiplies the clip by a volume envelope: linear interpolation between (frame, gain) points, holding the first and last
+    /// gain beyond them. No points leaves the clip unchanged.
+    /// </summary>
+    public static void ApplyEnvelope(AudioClip clip, IReadOnlyList<(int Frame, double Gain)> points)
+    {
+        if (points.Count == 0)
+        {
+            return;
+        }
+
+        var sorted = points.OrderBy(p => p.Frame).ToList();
+        int ch = clip.Channels;
+        int k = 0;
+        for (int f = 0; f < clip.FrameCount; f++)
+        {
+            while (k + 1 < sorted.Count && sorted[k + 1].Frame <= f)
+            {
+                k++;
+            }
+
+            double g;
+            if (f <= sorted[0].Frame)
+            {
+                g = sorted[0].Gain;
+            }
+            else if (k + 1 >= sorted.Count)
+            {
+                g = sorted[^1].Gain;
+            }
+            else
+            {
+                var (a, b) = (sorted[k], sorted[k + 1]);
+                g = a.Gain + ((b.Gain - a.Gain) * (f - a.Frame) / Math.Max(1, b.Frame - a.Frame));
+            }
+
+            for (int c = 0; c < ch; c++)
+            {
+                clip.Samples[(f * ch) + c] *= (float)g;
+            }
+        }
+    }
+
     /// <summary>The clip as mono (channels averaged) or stereo (the mono channel on both sides); itself when already so.</summary>
     public static AudioClip WithChannels(AudioClip clip, int channels)
     {

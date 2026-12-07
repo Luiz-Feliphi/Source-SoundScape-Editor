@@ -107,6 +107,23 @@ public sealed class ProgressFileTests
     }
 
     [AvaloniaFact]
+    public async Task A_progress_file_given_on_the_command_line_is_kept_for_loading_not_opened_as_a_script()
+    {
+        string dir = TempFolder();
+        string script = Path.Combine(dir, "soundscapes_test.txt");
+        File.WriteAllText(script, Script);
+        string ssp = Path.Combine(dir, "Opened.SSP");
+        await NewSession(new FakeDialogs { SavePath = ssp }, script).SaveProgressAsCommand.ExecuteAsync(null);
+
+        var vm = NewSession(new FakeDialogs(), ssp);
+
+        Assert.Equal(ssp, vm.StartupProgressPath);
+        Assert.DoesNotContain(vm.Documents, d => string.Equals(d.Document.Path, ssp, StringComparison.OrdinalIgnoreCase));
+        Assert.True(await vm.LoadProgressAsync(vm.StartupProgressPath!));
+        Assert.Equal(script, Assert.Single(vm.Documents).Document.Path);
+    }
+
+    [AvaloniaFact]
     public async Task Autosave_writes_the_automatic_file_only_while_there_is_unsaved_work()
     {
         File.Delete(MainViewModel.AutosavePath);

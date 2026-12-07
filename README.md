@@ -58,6 +58,16 @@ other Source games and mods.
   `playlooping` rule repeats it from the loop start to the end of the file.
 - Name each sound, choose or create its folder inside the game's `sound/` directory, and save 16-bit WAV files
   (optionally mono). Existing files are only replaced after you confirm.
+- Editing: cut, copy, paste, delete, trim, split, duplicate, repeat, join, silence, fades, amplify, normalize, balance,
+  reverse, and a drawn **volume envelope** (envelope tool). *Change speed*, *Change tempo* and *Change pitch* are separate
+  operations. Every edit is undoable.
+- **Effects Studio**: 39 effects (dynamics, echo/delay/reverb with room presets, modulation, filters and EQ, distortion,
+  noise reduction and restoration, creative effects), each with presets, before/after listening, a live preview, a graph
+  measured from the effect's own processing, and **effect chains**. See [docs/audio-editor-2.md](docs/audio-editor-2.md).
+- **Spatial Preview**: a top-down map to walk the listener (W/A/S/D) around the soundscape's eight positions, with the
+  engine's distance rings; the running preview is heard from there.
+- Files can be opened from Explorer with spaces and accents in their names; a second launch passes its files to the
+  open window. Progress files (`.ssp`) also open by drag-and-drop.
 
 ### What the preview is (and is not)
 
@@ -100,7 +110,7 @@ Requires the .NET 8 SDK.
 dotnet build SoundscapeTool.sln
 dotnet test SoundscapeTool.sln
 dotnet run --project src/SoundscapeTool.App
-./build/publish.ps1 -Version 1.0.2     # portable zip (+ installer when Inno Setup 6 is installed) in artifacts/
+./build/publish.ps1 -Version 1.0.4     # portable zip (+ installer when Inno Setup 6 is installed) in artifacts/
 ```
 
 Set `SSTOOL_AUDIO_TESTS=1` to also run the test that plays through the real audio device. Set

@@ -297,6 +297,8 @@ public sealed partial class AudioEditorViewModel : ObservableObject
         Peaks = peaks;
         _clipped = clipped;
         Segments.Clear();
+        Envelope.Clear();
+        EnvelopeChanged();
         SelectedSegment = null;
         SelectionStart = SelectionEnd = -1;
         Cursor = 0;
@@ -340,6 +342,7 @@ public sealed partial class AudioEditorViewModel : ObservableObject
         OnPropertyChanged(nameof(SelectionStartText));
         OnPropertyChanged(nameof(SelectionEndText));
         OnPropertyChanged(nameof(SelectionLengthText));
+        OnPropertyChanged(nameof(EffectTargetText));
         foreach (var s in Segments)
         {
             s.Changed();
@@ -395,6 +398,7 @@ public sealed partial class AudioEditorViewModel : ObservableObject
         OnPropertyChanged(nameof(SelectionEndText));
         OnPropertyChanged(nameof(SelectionLengthText));
         OnPropertyChanged(nameof(PeakText));
+        OnPropertyChanged(nameof(EffectTargetText));
         NotifyEditCommands();
         ViewChanged?.Invoke();
     }
@@ -448,7 +452,7 @@ public sealed partial class AudioEditorViewModel : ObservableObject
             loop = seg.LoopStart;
         }
 
-        StartPlayback(ClipEditing.Slice(Clip, range, loop, Mono), range.Start, loop >= 0 ? "Playing in a loop (Stop ends it)." : "Playing…");
+        StartPlayback(WithEnvelope(ClipEditing.Slice(Clip, range, loop, Mono), range.Start), range.Start, loop >= 0 ? "Playing in a loop (Stop ends it)." : "Playing…");
     }
 
     /// <summary>Space: stops when something plays, otherwise plays.</summary>

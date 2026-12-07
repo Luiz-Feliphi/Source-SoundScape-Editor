@@ -270,13 +270,12 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             Assets.SelectedInstallation = Assets.Installations.FirstOrDefault(i => i.Installation.Id == active.Id);
         }
 
-        var files = args.Where(File.Exists).ToList();
-        if (files.Count == 0)
-        {
-            files = Settings.OpenFiles.Where(File.Exists).ToList();
-        }
-
-        foreach (var f in files)
+        // Files on the command line (Explorer double-click, "Open with") are opened once the window is shown, so problems can be
+        // reported in a dialog; with none, the scripts open last time come back.
+        StartupFiles = LaunchArguments.Classify(args);
+        StartupProgressPath = StartupFiles.FirstOrDefault(f => f.Kind == LaunchKind.Progress)?.Path;
+        var scripts = StartupFiles.Where(f => f.Kind == LaunchKind.Script).Select(f => f.Path).ToList();
+        foreach (var f in StartupFiles.Count == 0 ? Settings.OpenFiles.Where(File.Exists) : scripts)
         {
             OpenPath(f, select: false);
         }

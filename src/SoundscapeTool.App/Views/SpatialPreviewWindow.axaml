@@ -1,0 +1,87 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:SoundscapeTool.App.ViewModels"
+        xmlns:c="using:SoundscapeTool.App.Controls"
+        x:Class="SoundscapeTool.App.Views.SpatialPreviewWindow"
+        x:DataType="vm:SpatialPreviewViewModel"
+        Title="Spatial Preview"
+        Icon="avares://SoundscapeTool/Assets/SoundScapeEditor-logo.ico"
+        Width="1180" Height="760" MinWidth="820" MinHeight="520"
+        Background="{StaticResource SurfaceBrush}"
+        WindowStartupLocation="CenterOwner">
+
+  <Grid ColumnDefinitions="*,6,340" Margin="8">
+    <DockPanel Grid.Column="0">
+      <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,6">
+        <TextBlock Text="SPATIAL PREVIEW" Classes="header" VerticalAlignment="Center" Margin="2,0,12,0" />
+        <Button Classes="accent" Content="Use in preview" Command="{Binding UseInPreviewCommand}" Margin="0,0,6,0"
+                ToolTip.Tip="Switches the Soundscape Preview's listener setup to Spatial map, so playback is heard from this listener" />
+        <CheckBox Content="Follow listener" IsChecked="{Binding Follow}" Margin="0,0,10,0" ToolTip.Tip="Keep the listener in the middle of the map" />
+        <Button Classes="tool" Content="−" Command="{Binding ZoomOutCommand}" ToolTip.Tip="Zoom out (mouse wheel)" />
+        <Button Classes="tool" Content="+" Command="{Binding ZoomInCommand}" ToolTip.Tip="Zoom in (mouse wheel)" Margin="0,0,10,0" />
+        <Button Classes="tool" Content="Reset listener" Command="{Binding ResetListenerCommand}" />
+        <Button Classes="tool" Content="Reset positions" Command="{Binding ResetEmittersCommand}" ToolTip.Tip="Puts positions 0–7 back on a 256-unit circle" />
+      </WrapPanel>
+      <Border DockPanel.Dock="Bottom" Background="#1E2A33" CornerRadius="4" Padding="8,4" Margin="0,6,0,0">
+        <TextBlock Text="W/S walk · A/D strafe · Q/E turn (Shift: faster) · drag the listener or a speaker · Shift+click to face a point · wheel zooms, Ctrl+wheel turns · right-drag pans"
+                   FontSize="11" Classes="muted" TextWrapping="Wrap" />
+      </Border>
+      <Border CornerRadius="8" ClipToBounds="True" BorderBrush="{StaticResource BorderBrushSoft}" BorderThickness="1">
+        <c:SpatialMapControl x:Name="MapControl" Map="{Binding}" />
+      </Border>
+    </DockPanel>
+
+    <GridSplitter Grid.Column="1" ResizeDirection="Columns" />
+
+    <Border Grid.Column="2" Classes="panel" Padding="10">
+      <DockPanel>
+        <StackPanel DockPanel.Dock="Top" Spacing="6">
+          <TextBlock Text="{Binding ListenerText}" FontWeight="SemiBold" />
+          <TextBlock Text="{Binding SelectedText}" TextWrapping="Wrap" FontSize="11.5" />
+          <Grid ColumnDefinitions="Auto,*,Auto" ToolTip.Tip="Sound level for positions no rule uses, so their rings and readouts still mean something">
+            <TextBlock Text="Display level" Classes="muted" VerticalAlignment="Center" Margin="0,0,8,0" />
+            <Slider Grid.Column="1" Minimum="20" Maximum="150" Value="{Binding DisplayLevel}" />
+            <TextBlock Grid.Column="2" Text="{Binding DisplayLevel, StringFormat={}{0:0} dB}" VerticalAlignment="Center" Margin="6,0,0,0" />
+          </Grid>
+          <StackPanel Orientation="Horizontal" Spacing="4">
+            <TextBlock Text="Selected to" Classes="muted" VerticalAlignment="Center" />
+            <Button Classes="tool" Content="128 u" Command="{Binding PlaceAheadCommand}" CommandParameter="128" ToolTip.Tip="Moves the selected position this far straight ahead of the listener" />
+            <Button Classes="tool" Content="512 u" Command="{Binding PlaceAheadCommand}" CommandParameter="512" />
+            <Button Classes="tool" Content="1024 u" Command="{Binding PlaceAheadCommand}" CommandParameter="1024" />
+            <Button Classes="tool" Content="2048 u" Command="{Binding PlaceAheadCommand}" CommandParameter="2048" />
+          </StackPanel>
+          <TextBlock Text="POSITIONS" Classes="header" Margin="0,6,0,0" />
+        </StackPanel>
+        <Border DockPanel.Dock="Bottom" Background="#241F33" CornerRadius="4" Padding="8,6" Margin="0,8,0,0">
+          <TextBlock Text="{Binding EngineNote}" TextWrapping="Wrap" FontSize="11" />
+        </Border>
+        <ListBox ItemsSource="{Binding Emitters}" SelectedItem="{Binding SelectedEmitter}" Background="Transparent">
+          <ListBox.ItemTemplate>
+            <DataTemplate DataType="vm:SpatialEmitter">
+              <StackPanel Spacing="2">
+                <Grid ColumnDefinitions="Auto,*">
+                  <CheckBox IsChecked="{Binding Enabled, Mode=OneWay}" MinWidth="0" Margin="0,0,4,0"
+                            Command="{ReflectionBinding $parent[ListBox].DataContext.ToggleEmitterCommand}" CommandParameter="{Binding}"
+                            ToolTip.Tip="Set in the map: unset positions are not available to the engine, so their sounds do not play (like a map without that position)" />
+                  <TextBlock Grid.Column="1" Text="{Binding Name}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                </Grid>
+                <ItemsControl ItemsSource="{Binding Rules}" Margin="22,0,0,0">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate DataType="vm:SpatialRuleItem">
+                      <Grid ColumnDefinitions="*,Auto,Auto" Margin="0,1">
+                        <TextBlock Text="{Binding Title}" FontSize="11" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" ToolTip.Tip="{Binding Title}" />
+                        <TextBox Grid.Column="1" Text="{Binding SoundLevel}" Width="92" FontSize="11" MinHeight="22" Padding="4,1" Watermark="soundlevel"
+                                 ToolTip.Tip="This rule's soundlevel (dB number, range like 70,80, or SNDLVL_ name). Edits the script, with undo." />
+                        <TextBlock Grid.Column="2" Text="{Binding LevelInfo}" Classes="muted" FontSize="10.5" VerticalAlignment="Center" Margin="4,0,0,0" />
+                      </Grid>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </StackPanel>
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
+      </DockPanel>
+    </Border>
+  </Grid>
+</Window>

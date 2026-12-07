@@ -147,6 +147,7 @@ public sealed partial class PreviewViewModel : ObservableObject, IDisposable
             new ListenerPreset("only", "Only one position", "Only the chosen position is set; sounds at other positions are silent."),
             new ListenerPreset("none", "No positions", "No position is set: only ambient sounds play."),
             new ListenerPreset("flat", "Flat mix", "Every sound centred at full level: hear the material without distance or panning."),
+            new ListenerPreset(SpatialPresetId, "Spatial map", "Positions 0–7 and the listener where you put them on the Spatial Preview map (each position can be unset there)."),
         };
         _selectedPreset = Presets.FirstOrDefault(p => p.Id == settings.ListenerPreset) ?? Presets[0];
         Profiles = new[] { new ProfileChoice("Auto (from game)", null, "Uses the profile of the active game's folder: garrysmod → Garry's Mod, portal2/csgo/left4dead → engine source, anything else → Source 2013.") }
@@ -159,6 +160,21 @@ public sealed partial class PreviewViewModel : ObservableObject, IDisposable
         _followSelection = settings.FollowSelection;
         _audio.MasterVolume = (float)_masterVolume;
         _timer = new DispatcherTimer(TimeSpan.FromMilliseconds(50), DispatcherPriority.Background, (_, _) => Poll());
+        Spatial = new SpatialPreviewViewModel(main, this);
+    }
+
+    public const string SpatialPresetId = "spatial";
+
+    /// <summary>The Spatial Preview map; with the "Spatial map" setup it is the listener of the preview.</summary>
+    public SpatialPreviewViewModel Spatial { get; }
+
+    /// <summary>An emitter moved (or was set/unset on the map): the running preview follows.</summary>
+    public void OnSpatialMapChanged(bool layout)
+    {
+        if (SelectedPreset.Id == SpatialPresetId)
+        {
+            RestartIfPlaying();
+        }
     }
 
     public IReadOnlyList<ListenerPreset> Presets { get; }
@@ -189,7 +205,7 @@ public sealed partial class PreviewViewModel : ObservableObject, IDisposable
 
     public string ProfileInfo => (ActiveProfile.Verified ? "verified · " : "not verified · ") + ActiveProfile.Name;
 
-    public bool ShowListenerOrigin => ActiveProfile.OriginKey;
+    public bool ShowListenerOrigin => ActiveProfile.OriginKey || SelectedPreset.Id == SpatialPresetId;
 
     /// <summary>The game or the choice changed: everything that depends on the profile follows.</summary>
     public void OnProfileChanged()
@@ -241,6 +257,7 @@ public sealed partial class PreviewViewModel : ObservableObject, IDisposable
         "only" => ListenerSetup.OnlyPosition(OnlyPosition, Distance),
         "none" => ListenerSetup.NoPositions(),
         "flat" => ListenerSetup.Flat(),
+        SpatialPresetId => ListenerSetup.Custom("Spatial map", Spatial.Slots()),
         _ => ListenerSetup.ConsoleCommand(Distance / Math.Sqrt(2)),
     }).At(new System.Numerics.Vector3((float)ListenerX, (float)ListenerY, (float)ListenerZ), ListenerYaw);
 
@@ -250,6 +267,8 @@ public sealed partial class PreviewViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(DistanceInfo));
         OnPropertyChanged(nameof(ShowOnlyPosition));
         _main.Settings.ListenerPreset = value.Id;
+        OnPropertyChanged(nameof(ShowListenerOrigin));
+        Spatial?.Recompute();
         RestartIfPlaying();
     }
 
@@ -431,6 +450,7 @@ public sealed partial class PreviewViewModel : ObservableObject, IDisposable
     /// <summary>Called after an edit: restarts the scheduler with the new rules (the engine keeps matching loops).</summary>
     public void OnScriptEdited()
     {
+        Spatial.RefreshRules();
         if (!IsPlaying || !LiveUpdate)
         {
             return;
@@ -447,6 +467,7 @@ public sealed partial class PreviewViewModel : ObservableObject, IDisposable
 
     public void OnSelectionChanged(Soundscape? soundscape)
     {
+        Spatial.RefreshRules();
         if (!(IsPlaying || IsPaused) || (soundscape is not null && string.Equals(soundscape.Name, PlayingName, StringComparison.OrdinalIgnoreCase)))
         {
             return;
@@ -526,6 +547,7 @@ public sealed partial class PreviewViewModel : ObservableObject, IDisposable
         }
 
         var snap = engine.Snapshot();
+        Spatial.Update(snap);
         if (snap.Time < _lastTime)
         {
             ResetTimeline();

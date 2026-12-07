@@ -59,7 +59,8 @@ public sealed record ActiveSound(
     bool Audible,
     double Distance = 0,
     double DistanceGain = 1,
-    double Wet = 0);
+    double Wet = 0,
+    Vector3? WorldPoint = null);
 
 /// <summary>A <c>playrandom</c> rule waiting for its next shot.</summary>
 public sealed record ScheduledRandom(SoundOrigin Origin, double NextPlayTime, Interval Time, int WaveCount, bool Ambient, bool RandomPosition, int PositionIndex);
@@ -343,7 +344,7 @@ public sealed class PreviewEngine : IDisposable
                 {
                     sounds.Add(new ActiveSound(v.Id, slot.Origin, slot.Wave, true, slot.AppliedVolume, slot.VolumeTarget, slot.Pitch,
                         slot.IsAmbient ? 0 : slot.SoundLevel, slot.PositionIndex, slot.IsAmbient, v.PositionSeconds, v.Clip.Duration,
-                        v.Loops, v.Peak, controls.Factor(slot.Origin) > 0, Distance(slot.IsAmbient, slot.Position), DistanceGain(slot.SoundLevel, slot.IsAmbient, slot.Position), v.DspMix));
+                        v.Loops, v.Peak, controls.Factor(slot.Origin) > 0, Distance(slot.IsAmbient, slot.Position), DistanceGain(slot.SoundLevel, slot.IsAmbient, slot.Position), v.DspMix, slot.WorldPoint));
                 }
             }
 
@@ -354,7 +355,7 @@ public sealed class PreviewEngine : IDisposable
                     var v = shot.Voice;
                     sounds.Add(new ActiveSound(v.Id, shot.Origin, shot.Wave, false, shot.Volume, shot.Volume, shot.Pitch,
                         shot.IsAmbient ? 0 : shot.SoundLevel, shot.PositionIndex, shot.IsAmbient, v.PositionSeconds, v.Clip.Duration,
-                        v.Loops, v.Peak, controls.Factor(shot.Origin) > 0, Distance(shot.IsAmbient, shot.Position), DistanceGain(shot.SoundLevel, shot.IsAmbient, shot.Position), v.DspMix));
+                        v.Loops, v.Peak, controls.Factor(shot.Origin) > 0, Distance(shot.IsAmbient, shot.Position), DistanceGain(shot.SoundLevel, shot.IsAmbient, shot.Position), v.DspMix, shot.WorldPoint));
                 }
             }
 

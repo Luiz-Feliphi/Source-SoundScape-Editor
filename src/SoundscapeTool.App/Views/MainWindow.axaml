@@ -110,6 +110,7 @@
           <MenuItem Header="Open _progress…" ToolTip.Tip="Open a SoundScapeProgress file (.ssp): every open file and the Audio editor's work" Command="{Binding OpenProgressCommand}" />
           <MenuItem Header="Save p_rogress" ToolTip.Tip="Save the whole session (.ssp). Autosaved every 5 minutes." Command="{Binding SaveProgressCommand}" />
           <MenuItem Header="Save progress as…" Command="{Binding SaveProgressAsCommand}" />
+          <MenuItem Header="Open .ssp files with this app" ToolTip.Tip="Double-clicking a .ssp file in Explorer opens it here (current Windows user only)" Command="{Binding AssociateProgressFilesCommand}" />
           <Separator />
           <MenuItem Header="E_xit" Click="OnExit" />
         </MenuItem>
@@ -322,6 +323,14 @@
                   </Border>
                   <Border Classes="toolgroup" Margin="0,0,0,4">
                     <StackPanel Orientation="Horizontal">
+                      <ToggleButton Classes="tool" IsChecked="{Binding !EnvelopeTool}" Command="{Binding SetToolCommand}" CommandParameter="select" AutomationProperties.Name="Selection tool"
+                                    ToolTip.Tip="Selection tool: drag to select, drag an edge to adjust it"><PathIcon Data="{StaticResource IconSelectTool}" /></ToggleButton>
+                      <ToggleButton Classes="tool" IsChecked="{Binding EnvelopeTool}" Command="{Binding SetToolCommand}" CommandParameter="envelope" AutomationProperties.Name="Envelope tool"
+                                    ToolTip.Tip="Envelope tool: click to add a volume point, drag to move it, Ctrl+click to remove it. Play hears it; Apply envelope (Time and level tab) makes it permanent."><PathIcon Data="{StaticResource IconEnvelopeTool}" /></ToggleButton>
+                    </StackPanel>
+                  </Border>
+                  <Border Classes="toolgroup" Margin="0,0,0,4">
+                    <StackPanel Orientation="Horizontal">
                       <Button Classes="tool" Command="{Binding CutCommand}" AutomationProperties.Name="Cut" ToolTip.Tip="Cut (Ctrl+X): removes the selection and keeps it for Paste"><PathIcon Data="{StaticResource IconCut}" /></Button>
                       <Button Classes="tool" Command="{Binding CopyCommand}" AutomationProperties.Name="Copy" ToolTip.Tip="Copy (Ctrl+C): keeps the selection for Paste"><PathIcon Data="{StaticResource IconCopy}" /></Button>
                       <Button Classes="tool" Command="{Binding PasteCommand}" AutomationProperties.Name="Paste" ToolTip.Tip="Paste (Ctrl+V): inserts the copied audio at the cursor, or in place of the selection"><PathIcon Data="{StaticResource IconPaste}" /></Button>
@@ -333,6 +342,7 @@
                       <Button Classes="tool" Command="{Binding TrimCommand}" AutomationProperties.Name="Trim" ToolTip.Tip="Trim (Ctrl+T): keeps only the selection"><PathIcon Data="{StaticResource IconTrim}" /></Button>
                       <Button Classes="tool" Command="{Binding SplitCommand}" AutomationProperties.Name="Split" ToolTip.Tip="Split (Ctrl+I): divides the sound under the cursor (or at the selection edges) in two; nothing is removed"><PathIcon Data="{StaticResource IconSplit}" /></Button>
                       <Button Classes="tool" Command="{Binding SilenceSelectionCommand}" AutomationProperties.Name="Silence" ToolTip.Tip="Silence (Ctrl+L): replaces the selection with silence, keeping its length"><PathIcon Data="{StaticResource IconSilence}" /></Button>
+                      <Button Classes="tool" Command="{Binding DuplicateSelectionCommand}" AutomationProperties.Name="Duplicate" ToolTip.Tip="Duplicate (Ctrl+D): puts a copy of the selection right after it"><PathIcon Data="{StaticResource IconDuplicate}" /></Button>
                     </StackPanel>
                   </Border>
                   <Border Classes="toolgroup" Margin="0,0,0,4">
@@ -355,6 +365,10 @@
                       <Button Classes="tool" Click="OnWaveZoomSelection" AutomationProperties.Name="Fit selection" ToolTip.Tip="Fit selection (Ctrl+E)"><PathIcon Data="{StaticResource IconFitSelection}" /></Button>
                     </StackPanel>
                   </Border>
+                  <Button Classes="accent" Click="OnOpenEffectsStudio" Margin="0,0,0,4" AutomationProperties.Name="Effects Studio"
+                          ToolTip.Tip="Effects Studio: reverb, echo, delay, EQ, dynamics, modulation, distortion, restoration and creative effects, with graphs, presets, before/after and chains">
+                    <StackPanel Orientation="Horizontal" Spacing="5"><PathIcon Data="{StaticResource IconEffects}" Width="13" Height="13" /><TextBlock Text="Effects Studio" /></StackPanel>
+                  </Button>
                   <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center" Margin="4,0,0,4"
                               ToolTip.Tip="Peak level near the playhead, read from the sound (not from the output device)">
                     <TextBlock Text="Level" Classes="muted" FontSize="11" VerticalAlignment="Center" />
@@ -432,6 +446,28 @@
                         </StackPanel>
                       </ScrollViewer>
                     </TabItem>
+                    <TabItem Header="Time and level" FontSize="12">
+                      <ScrollViewer>
+                        <StackPanel Spacing="6">
+                          <TextBlock Classes="muted" FontSize="11.5" TextWrapping="Wrap"
+                                     Text="Speed changes length and pitch together (like a tape). Tempo changes the length only. Pitch changes the pitch only. They work on the selection, or the whole sound." />
+                          <WrapPanel>
+                            <Button Classes="tool" Content="Change speed…" Command="{Binding ChangeSpeedCommand}" ToolTip.Tip="Faster = shorter and higher; slower = longer and lower" />
+                            <Button Classes="tool" Content="Change tempo…" Command="{Binding ChangeTempoCommand}" ToolTip.Tip="Shorter or longer at the same pitch (WSOLA time stretch)" />
+                            <Button Classes="tool" Content="Change pitch…" Command="{Binding ChangePitchCommand}" ToolTip.Tip="Higher or lower at the same length (time stretch + resample)" />
+                            <Border Width="1" Background="{StaticResource BorderBrushSoft}" Margin="6,4" />
+                            <Button Classes="tool" Content="Duplicate" Command="{Binding DuplicateSelectionCommand}" ToolTip.Tip="Puts a copy of the selection right after it (Ctrl+D)" />
+                            <Button Classes="tool" Content="Repeat…" Command="{Binding RepeatSelectionCommand}" ToolTip.Tip="Plays the selection several times in a row" />
+                          </WrapPanel>
+                          <WrapPanel>
+                            <TextBlock Text="Volume envelope:" VerticalAlignment="Center" Margin="0,0,6,0" />
+                            <ToggleButton Classes="tool" IsChecked="{Binding EnvelopeTool}" Content="Draw" ToolTip.Tip="The envelope tool (click on the waveform to add points)" />
+                            <Button Classes="tool" Content="Apply envelope" Command="{Binding ApplyEnvelopeCommand}" ToolTip.Tip="Makes the drawn envelope part of the sound (one undo step)" />
+                            <Button Classes="tool" Content="Clear envelope" Command="{Binding ClearEnvelopeCommand}" />
+                          </WrapPanel>
+                        </StackPanel>
+                      </ScrollViewer>
+                    </TabItem>
                     <TabItem Header="Find sounds" FontSize="12">
                       <ScrollViewer>
                         <StackPanel Spacing="6">
@@ -473,6 +509,7 @@
                         <WrapPanel>
                           <Button Classes="tool" Content="Select on waveform" Command="{Binding RevealSegmentCommand}" ToolTip.Tip="Selects this sound's range and zooms to it, to edit it again (double-click a sound does the same)" />
                           <Button Classes="tool" Content="Range = selection" Command="{Binding ApplySelectionCommand}" ToolTip.Tip="Gives this sound the range selected on the waveform" />
+                          <Button Classes="tool" Content="Join with next" Command="{Binding JoinSegmentsCommand}" ToolTip.Tip="Makes this sound and the next one in the list a single sound" />
                         </WrapPanel>
                         <Grid ColumnDefinitions="Auto,90,Auto,*" IsVisible="{Binding SelectedSegment.IsLoop, FallbackValue=False}">
                           <TextBlock Text="Loop from" VerticalAlignment="Center" Margin="0,0,6,0" />
@@ -854,6 +891,10 @@
                   <CheckBox Content="Live" IsChecked="{Binding LiveUpdate}" Margin="10,0,0,0" ToolTip.Tip="Apply edits to the preview while it plays" />
                   <CheckBox Content="Follow" IsChecked="{Binding FollowSelection}" Margin="6,0,0,0" ToolTip.Tip="Switch the preview when another soundscape is selected (like walking into another env_soundscape)" />
                   <Button Classes="tool" Content="Reset" Command="{Binding ResetControlsCommand}" ToolTip.Tip="Clear mute, solo, gain, variants and pitch scale" Margin="6,0,0,0" />
+                  <Button Classes="tool" Click="OnOpenSpatialPreview" Margin="6,0,0,0" AutomationProperties.Name="Spatial Preview"
+                          ToolTip.Tip="Spatial Preview: a top-down map to walk the listener around the soundscape's positions, with the engine's distance rings">
+                    <StackPanel Orientation="Horizontal" Spacing="4"><PathIcon Data="{StaticResource IconSpatial}" Width="13" Height="13" /><TextBlock Text="Spatial map" /></StackPanel>
+                  </Button>
                   <TextBlock Text="Engine" VerticalAlignment="Center" Margin="14,0,6,0" Classes="muted" />
                   <ComboBox ItemsSource="{Binding Profiles}" SelectedItem="{Binding SelectedProfile}" MinWidth="170" VerticalAlignment="Center"
                             ToolTip.Tip="Which engine branch to follow: the keys it reads, how its loops fade, and what the checks report.">
