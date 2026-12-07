@@ -70,17 +70,31 @@ internal sealed class FakeDialogs : IDialogs
 
     public Task<string?> SaveFileAsync(string title, string suggestedName) => Task.FromResult(SavePath);
 
-    public Task<bool?> AskAsync(string title, string message, string yes, string no, bool allowCancel) => Task.FromResult(AskAnswer);
+    public Task<bool?> AskAsync(string title, string message, string yes, string no, bool allowCancel)
+    {
+        LastMessage = message;
+        return Task.FromResult(AskAnswer);
+    }
 
     public Task<string?> PromptAsync(string title, string message, string initial) => Task.FromResult<string?>(PromptAnswer ?? initial);
 
     public Task ShowMessageAsync(string title, string message)
     {
         Messages.Add(message);
+        LastMessage = message;
         return Task.CompletedTask;
     }
 
-    public Task SetClipboardAsync(string text) => Task.CompletedTask;
+    public string Clipboard { get; private set; } = string.Empty;
+
+    /// <summary>The text of the last AskAsync or ShowMessageAsync.</summary>
+    public string LastMessage { get; private set; } = string.Empty;
+
+    public Task SetClipboardAsync(string text)
+    {
+        Clipboard = text;
+        return Task.CompletedTask;
+    }
 
     public void RevealInText(int offset, int length) => Revealed = (offset, length);
 
@@ -332,11 +346,10 @@ public sealed class MainWindowTests
         var (window, vm, _) = Open(path);
         vm.SelectedRule = vm.Rules[0];
         var titles = vm.Editor!.Groups.Select(g => g.Title).ToList();
-        Assert.Contains("Source", titles);
-        Assert.Contains("Sound", titles);
-        Assert.Contains("Spatial", titles);
+        Assert.Equal(new[] { "Audio", "Spatial", "Behaviour" }, titles);
         Assert.Equal(vm.Editor.Fields.Count, vm.Editor.Groups.Sum(g => g.Fields.Count));
-        Assert.Equal("Sound", vm.Editor.Fields.Single(f => f.Key == "pitch").Group);
+        Assert.Equal("Audio", vm.Editor.Fields.Single(f => f.Key == "pitch").Group);
+        Assert.Equal("Audio", vm.Editor.Fields.Single(f => f.Key == "wave").Group);
 
         Assert.False(vm.HasNoRules);
         while (vm.Rules.Count > 0)

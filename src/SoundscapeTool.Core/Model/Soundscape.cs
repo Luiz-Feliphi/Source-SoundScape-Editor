@@ -99,6 +99,19 @@ public sealed class Soundscape : IEquatable<Soundscape>
         return SoundscapeRule.TryCreate(copy)!;
     }
 
+    /// <summary>Inserts a copy of a rule block (from the clipboard, a preset or another file) after the rule at <paramref name="afterIndex"/>.</summary>
+    public SoundscapeRule InsertRule(KvNode block, int? afterIndex = null)
+    {
+        var copy = block.Clone();
+        if (SoundscapeRule.TryCreate(copy) is null)
+        {
+            throw new ArgumentException($"\"{block.Key}\" is not a rule block.", nameof(block));
+        }
+
+        InsertRuleNode(copy, afterIndex);
+        return SoundscapeRule.TryCreate(copy)!;
+    }
+
     public bool RemoveRule(SoundscapeRule rule) => Node.RemoveChild(rule.Node);
 
     /// <summary>Moves a rule to <paramref name="newRuleIndex"/> among the rules (other entries keep their places).</summary>

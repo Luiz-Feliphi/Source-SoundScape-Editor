@@ -1,4 +1,5 @@
 using Avalonia.Controls;
+using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using SoundscapeTool.App.ViewModels;
 using SoundscapeTool.App.Views;
@@ -88,29 +89,261 @@ public sealed class AudioEditorTests
         window.Close();
     }
 
+    /// <summary>
+    /// A manual splitter drag that never got persisted to Settings (no hide, no window close yet) must still survive
+    /// a round trip through the Audio editor: entering the session must snapshot the live width, not fall back to a
+    /// stale Settings value (regression test for the Properties panel shrinking back to its old width after a visit
+    /// to the Audio editor, even though the user had just resized it wider in the same session).
+    /// </summary>
     [AvaloniaFact]
-    public async Task Adding_a_selection_asks_whether_it_loops_and_remembers_the_answer()
+    public void A_live_splitter_resize_survives_a_round_trip_even_if_settings_was_stale()
     {
-        var (window, vm, dialogs, _) = Open();
+        var (window, vm, _, _) = Open(withGame: false);
+        var tabs = window.FindControl<TabControl>("LeftTabs")!;
+        var grid = window.FindControl<Grid>("BodyGrid")!;
+
+        vm.Settings.RightPanelWidth = 50; // stale: as if loaded at startup before any resize this session
+        grid.ColumnDefinitions[4].Width = new GridLength(420); // the user just dragged the splitter wider
+
+        tabs.SelectedIndex = 2;
+        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+        tabs.SelectedIndex = 0;
+        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+
+        Assert.Equal(420, grid.ColumnDefinitions[4].Width.Value);
+        window.Close();
+    }
+
+    /// <summary>
+    /// Closing the app while the Audio editor tab is active must not persist the Properties column's collapsed
+    /// (zero) width as the user's real preference: that corrupted the setting permanently (regression test for a
+    /// reported bug where the Properties panel stayed collapsed after every later visit to the Audio editor).
+    /// </summary>
+    [AvaloniaFact]
+    public void Closing_during_the_audio_editor_session_does_not_corrupt_the_right_panel_width()
+    {
+        var (window, vm, _, _) = Open(withGame: false);
+        var tabs = window.FindControl<TabControl>("LeftTabs")!;
+        double before = vm.Settings.RightPanelWidth;
+
+        tabs.SelectedIndex = 2;
+        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+
+        window.Close();
+        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+
+        Assert.Equal(before, vm.Settings.RightPanelWidth);
+    }
+
+    [AvaloniaFact]
+    public void Add_as_sound_and_add_as_loop_add_the_selection_directly_and_can_be_undone()
+    {
+        var (window, vm, _, _) = Open();
         var editor = vm.AudioEditor;
         editor.LoadClip(Recording(), "long.wav");
-        Assert.True(editor.HasClip);
         Assert.Equal("long", editor.BaseName);
 
         editor.SetSelection(4000, 12000);
-        dialogs.AskAnswer = true;
-        await editor.AddSelectionCommand.ExecuteAsync(null);
+        editor.AddAsLoopCommand.Execute(null);
         var loop = Assert.Single(editor.Segments);
         Assert.True(loop.IsLoop);
         Assert.Equal("long_01", loop.Name);
         Assert.Equal(0, loop.LoopStart);
 
         editor.SetSelection(20000, 28000);
-        dialogs.AskAnswer = false;
-        await editor.AddSelectionCommand.ExecuteAsync(null);
+        editor.AddAsSoundCommand.Execute(null);
         Assert.False(editor.Segments[1].IsLoop);
         Assert.Equal("long_02", editor.Segments[1].Name);
+
+        editor.UndoCommand.Execute(null);
+        Assert.Single(editor.Segments);
+        editor.RedoCommand.Execute(null);
+        Assert.Equal(2, editor.Segments.Count);
         window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task Cut_and_paste_restore_the_audio_move_the_sounds_and_undo_redo_has_many_levels()
+    {
+        var (window, vm, _, _) = Open();
+        var editor = vm.AudioEditor;
+        var original = Recording();
+        float[] before = (float[])original.Samples.Clone();
+        editor.LoadClip(original, "long.wav");
+        var later = editor.AddSegment(new FrameRange(20000, 28000), "later");
+        later.IsLoop = true;
+        later.LoopStart = 1000;
+
+        editor.SetSelection(4000, 12000);
+        await editor.CutCommand.ExecuteAsync(null);
+        Assert.Equal(40000, editor.Clip!.FrameCount);
+        Assert.False(editor.HasSelection);
+        Assert.Equal(4000, editor.Cursor);
+        Assert.Equal((12000, 20000, 1000), (later.Start, later.End, later.LoopStart)); // the sound after the cut moves with its audio
+
+        await editor.PasteCommand.ExecuteAsync(null);
+        Assert.Equal(before, editor.Clip!.Samples);
+        Assert.Equal((4000, 12000), (editor.SelectionStart, editor.SelectionEnd));
+        Assert.Equal((20000, 28000), (editor.Segments[0].Start, editor.Segments[0].End));
+
+        editor.UndoCommand.Execute(null); // undo the paste
+        Assert.Equal(40000, editor.Clip!.FrameCount);
+        editor.UndoCommand.Execute(null); // undo the cut
+        Assert.Equal(before, editor.Clip!.Samples);
+        Assert.Equal(20000, editor.Segments[0].Start);
+        Assert.False(editor.CanUndo);
+        editor.RedoCommand.Execute(null);
+        editor.RedoCommand.Execute(null);
+        Assert.Equal(before, editor.Clip!.Samples);
+        Assert.False(editor.CanRedo);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task Delete_removes_sounds_inside_the_selection_and_trim_keeps_only_the_selection()
+    {
+        var (window, vm, _, _) = Open();
+        var editor = vm.AudioEditor;
+        editor.LoadClip(Recording(), "long.wav");
+        editor.AddSegment(new FrameRange(4000, 12000), "gone");
+        editor.AddSegment(new FrameRange(36000, 44000), "kept");
+
+        editor.SetSelection(2000, 14000);
+        await editor.DeleteCommand.ExecuteAsync(null);
+        Assert.Equal(36000, editor.Clip!.FrameCount);
+        var kept = Assert.Single(editor.Segments);
+        Assert.Equal((24000, 32000), (kept.Start, kept.End));
+
+        editor.SetSelection(20000, 34000);
+        await editor.TrimCommand.ExecuteAsync(null);
+        Assert.Equal(14000, editor.Clip!.FrameCount);
+        Assert.Equal((4000, 12000), (kept.Start, kept.End));
+        Assert.Equal((0, 14000), (editor.SelectionStart, editor.SelectionEnd));
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void Split_divides_the_recording_or_the_sound_under_the_cursor_without_losing_audio()
+    {
+        var (window, vm, _, _) = Open();
+        var editor = vm.AudioEditor;
+        editor.LoadClip(Recording(), "long.wav");
+
+        editor.Cursor = 24000;
+        editor.SplitCommand.Execute(null);
+        Assert.Equal(new[] { (0, 24000), (24000, 48000) }, editor.Segments.Select(s => (s.Start, s.End)));
+
+        editor.SetSelection(4000, 12000);
+        editor.SplitCommand.Execute(null);
+        Assert.Equal(new[] { (0, 4000), (4000, 12000), (12000, 24000), (24000, 48000) }, editor.Segments.Select(s => (s.Start, s.End)));
+        Assert.Equal(48000, editor.Clip!.FrameCount);
+
+        editor.UndoCommand.Execute(null);
+        Assert.Equal(2, editor.Segments.Count);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task Pasting_audio_of_another_sample_rate_is_refused()
+    {
+        var (window, vm, _, _) = Open();
+        var editor = vm.AudioEditor;
+        editor.LoadClip(Recording(), "a.wav");
+        editor.SetSelection(0, 1000);
+        editor.CopyCommand.Execute(null);
+
+        editor.LoadClip(Recording(rate: 16000), "b.wav");
+        await editor.PasteCommand.ExecuteAsync(null);
+        Assert.Equal(96000, editor.Clip!.FrameCount);
+        Assert.Contains("resampling", editor.Status);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task Effects_change_only_the_selection_and_mono_stereo_conversion_can_be_undone()
+    {
+        var (window, vm, _, _) = Open();
+        var editor = vm.AudioEditor;
+        editor.LoadClip(Recording(), "long.wav");
+        editor.SetSelection(4000, 12000);
+        await editor.SilenceSelectionCommand.ExecuteAsync(null);
+        Assert.All(editor.Clip!.Samples.Skip(4000).Take(8000), s => Assert.Equal(0f, s));
+        Assert.NotEqual(0f, editor.Clip.Samples[20100]);
+        Assert.Equal(48000, editor.Clip.FrameCount);
+
+        await editor.MakeStereoCommand.ExecuteAsync(null);
+        Assert.Equal(2, editor.Clip!.Channels);
+        Assert.Equal(48000, editor.Clip.FrameCount);
+        await editor.MakeMonoCommand.ExecuteAsync(null);
+        Assert.Equal(1, editor.Clip!.Channels);
+        editor.UndoCommand.Execute(null);
+        Assert.Equal(2, editor.Clip!.Channels);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task A_loop_crossfade_keeps_length_and_loop_point_and_save_adds_a_rule_to_the_soundscape()
+    {
+        var (window, vm, _, mod) = Open();
+        vm.NewFileCommand.Execute(null);
+        var soundscape = vm.SelectedSoundscape!.Soundscape;
+        int rules = soundscape.Rules.Count();
+
+        var editor = vm.AudioEditor;
+        editor.LoadClip(Recording(), "long.wav");
+        editor.SetSelection(4000, 12000);
+        editor.AddAsLoopCommand.Execute(null);
+        var loop = editor.SelectedSegment!;
+        loop.LoopStart = 2000;
+        loop.CrossfadeMs = 100;
+
+        await editor.SaveToSoundscapeCommand.ExecuteAsync(null);
+
+        string path = Path.Combine(mod, "sound", "custom", "long_01.wav");
+        var saved = AudioDecoder.Decode(File.ReadAllBytes(path), path);
+        Assert.Equal(8000, saved.FrameCount);
+        Assert.Equal(2000, saved.LoopStart);
+        Assert.Equal(rules + 1, soundscape.Rules.Count());
+        Assert.Contains(soundscape.Rules.OfType<SoundscapeTool.Core.Model.LoopingRule>(), r => r.Wave == "custom/long_01.wav");
+        Assert.Contains("custom/long_01.wav", Assert.Single(editor.ExportHistory));
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task Keyboard_shortcuts_edit_the_audio_only_inside_the_audio_editor()
+    {
+        var (window, vm, _, _) = Open();
+        var tabs = window.FindControl<TabControl>("LeftTabs")!;
+        var editor = vm.AudioEditor;
+        editor.LoadClip(Recording(), "long.wav");
+        editor.SetSelection(4000, 12000);
+
+        // Outside the session the key does nothing to the audio.
+        window.KeyPress(Avalonia.Input.Key.Delete, Avalonia.Input.RawInputModifiers.None, Avalonia.Input.PhysicalKey.Delete, null);
+        await Settle(editor);
+        Assert.Equal(48000, editor.Clip!.FrameCount);
+
+        tabs.SelectedIndex = 2;
+        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+        window.KeyPress(Avalonia.Input.Key.Delete, Avalonia.Input.RawInputModifiers.None, Avalonia.Input.PhysicalKey.Delete, null);
+        await Settle(editor);
+        Assert.Equal(40000, editor.Clip!.FrameCount);
+
+        window.KeyPress(Avalonia.Input.Key.Z, Avalonia.Input.RawInputModifiers.Control, Avalonia.Input.PhysicalKey.Z, "z");
+        await Settle(editor);
+        Assert.Equal(48000, editor.Clip!.FrameCount);
+        window.Close();
+    }
+
+    private static async Task Settle(AudioEditorViewModel editor)
+    {
+        for (int i = 0; i < 200 && (editor.IsBusy || i < 2); i++)
+        {
+            Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+            await Task.Delay(10);
+        }
+
+        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
     }
 
     [AvaloniaFact]

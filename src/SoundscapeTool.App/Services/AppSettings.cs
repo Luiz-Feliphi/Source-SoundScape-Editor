@@ -61,6 +61,9 @@ public sealed class AppSettings
 
     public int ListenerPosition { get; set; }
 
+    /// <summary>Engine profile chosen by hand (an <c>EngineProfile.Id</c>), or null to follow the active game.</summary>
+    public string? EngineProfile { get; set; }
+
     public double LeftPanelWidth { get; set; } = 270;
 
     public double RightPanelWidth { get; set; } = 340;

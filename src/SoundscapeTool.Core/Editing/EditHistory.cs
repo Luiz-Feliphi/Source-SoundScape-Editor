@@ -108,6 +108,13 @@ public sealed class EditHistory
         Changed?.Invoke(this, EventArgs.Empty);
     }
 
+    /// <summary>Marks the current text as not saved: a restored session whose file on disk is older than this text.</summary>
+    public void MarkUnsaved()
+    {
+        _savedMarker = -1;
+        Changed?.Invoke(this, EventArgs.Empty);
+    }
+
     public void Clear()
     {
         _undo.Clear();

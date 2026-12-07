@@ -18,8 +18,19 @@ public sealed class SoundscapeApp : Application
             var vm = new MainViewModel(window);
             window.DataContext = vm;
             desktop.MainWindow = window;
-            desktop.Exit += (_, _) => vm.Dispose();
+            desktop.Exit += (_, _) =>
+            {
+                vm.AutosaveOnExit();
+                vm.Dispose();
+            };
             vm.Initialize(desktop.Args ?? Array.Empty<string>());
+
+            // Only the real application autosaves (the UI tests build their own windows and must not touch the user's files).
+            window.Opened += async (_, _) =>
+            {
+                await vm.OfferRestoreAsync();
+                vm.StartAutosave();
+            };
         }
 
         base.OnFrameworkInitializationCompleted();

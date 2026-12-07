@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Numerics;
 using SoundscapeTool.Audio;
 using SoundscapeTool.Audio.Dsp;
 using SoundscapeTool.Audio.Mixing;
@@ -33,6 +34,7 @@ public enum PreviewEventKind
     RecursionLimit,
     NotSimulated,
     DspChanged,
+    FadeTimeSet,
     Stopped,
 }
 
@@ -134,6 +136,9 @@ public sealed class PreviewEngine : IDisposable
     private PreviewControls _controls = PreviewControls.Empty;
     private PreviewProgram? _program;
     private ListenerSetup _listener = ListenerSetup.ConsoleCommand();
+
+    /// <summary>The profile of the running soundscape (taken from <see cref="Profile"/> when it starts).</summary>
+    private EngineProfile _profile = EngineProfile.EngineSource;
     private double _time;
     private int _loopId;
     private double _nextRandomTime;
@@ -151,6 +156,15 @@ public sealed class PreviewEngine : IDisposable
 
     /// <summary><c>soundscape_fadetime</c> (default 3 seconds).</summary>
     public double FadeTime { get; set; } = 3.0;
+
+    /// <summary>Which engine branch to imitate: the keys it reads and how its loops fade. Applies from the next start.</summary>
+    public EngineProfile Profile { get; set; } = EngineProfile.EngineSource;
+
+    /// <summary>
+    /// Volume change per second of a loop crossfade. The 2013 code uses <c>frametime / soundscape_fadetime</c> (or
+    /// frametime when it is 0 or less); Garry's Mod falls back to 3 seconds when the variable is 0 or less.
+    /// </summary>
+    private double ConvarFadeRate(EngineProfile profile) => FadeTime > 0 ? 1 / FadeTime : profile.CurvedFade ? 1 / 3.0 : 1;
 
     public PreviewControls Controls => Volatile.Read(ref _controls);
 
@@ -208,19 +222,19 @@ public sealed class PreviewEngine : IDisposable
         _commands.Enqueue(() =>
         {
             _listener = listener;
-            foreach (var slot in _loops.Where(l => l.PositionIndex >= 0))
+            foreach (var slot in _loops.Where(l => l.PositionIndex >= 0 || l.WorldPoint is not null))
             {
-                slot.Position = listener.Slots[slot.PositionIndex];
+                slot.Position = slot.WorldPoint is { } w ? listener.Place(w) : listener.Slots[slot.PositionIndex];
             }
 
-            foreach (var entry in _randoms.Where(r => r.PositionIndex >= 0))
+            foreach (var entry in _randoms.Where(r => r.PositionIndex >= 0 || r.WorldPoint is not null))
             {
-                entry.Position = listener.Slots[entry.PositionIndex];
+                entry.Position = entry.WorldPoint is { } w ? listener.Place(w) : listener.Slots[entry.PositionIndex];
             }
 
-            foreach (var shot in _oneShots.Where(s => s.PositionIndex >= 0))
+            foreach (var shot in _oneShots.Where(s => s.PositionIndex >= 0 || s.WorldPoint is not null))
             {
-                shot.Position = listener.Slots[shot.PositionIndex];
+                shot.Position = shot.WorldPoint is { } w ? listener.Place(w) : listener.Slots[shot.PositionIndex];
                 (shot.BaseLeft, shot.BaseRight) = Gains(shot.Volume, shot.SoundLevel, shot.IsAmbient, shot.Position, shot.Wave, shot.Voice.Clip);
                 shot.BaseDspMix = WetShare(shot.MixParams, shot.SoundLevel, shot.IsAmbient, shot.Position, shot.Wave);
             }
@@ -430,9 +444,12 @@ public sealed class PreviewEngine : IDisposable
 
     private void StartNewSoundscape(PreviewProgram program, ListenerSetup listener)
     {
+        _profile = Profile;
+        double rate = ConvarFadeRate(_profile);
         foreach (var slot in _loops)
         {
             slot.VolumeTarget = 0;
+            slot.BeginFade(rate, _profile.CurvedFade);
         }
 
         _loopId++;
@@ -440,9 +457,9 @@ public sealed class PreviewEngine : IDisposable
         _nextRandomTime = _time;
         _program = program;
         _listener = listener;
-        Raise(PreviewEventKind.SoundscapeStarted, $"Soundscape \"{program.RootName}\" started ({listener.Name}).");
+        Raise(PreviewEventKind.SoundscapeStarted, $"Soundscape \"{program.RootName}\" started ({listener.Name}; {_profile.Name}).");
 
-        var parameters = new SubParams(MasterVolume: 1.0, StartingPosition: 0, RecurseLevel: 0, PositionOverride: -1, AmbientPositionOverride: -1, AllowDsp: true);
+        var parameters = new SubParams(MasterVolume: 1.0, StartingPosition: 0, RecurseLevel: 0, PositionOverride: -1, AmbientPositionOverride: -1, AllowDsp: true, FadeRate: rate, AmbientOrigin: null);
         _wroteDspVolume = false;
         _wroteSoundMixer = false;
         StartSubSoundscape(program.Root, parameters, Array.Empty<KvNode>());
@@ -453,7 +470,7 @@ public sealed class PreviewEngine : IDisposable
             ChangeDsp(_dsp with { Volume = DspState.DefaultVolume }, "dsp_volume", program.Root);
         }
 
-        if (!_wroteSoundMixer)
+        if (!_wroteSoundMixer && _profile.SoundMixer)
         {
             ChangeDsp(_dsp with { SoundMixer = DspState.DefaultSoundMixer }, "snd_soundmixer", program.Root);
         }
@@ -507,11 +524,21 @@ public sealed class PreviewEngine : IDisposable
     {
         foreach (var key in soundscape.Children)
         {
-            if (key.KeyIs(Keys.Dsp) || key.KeyIs(Keys.DspPlayer) || key.KeyIs(Keys.SoundMixer) || key.KeyIs(Keys.DspVolume))
+            if (key.KeyIs(Keys.Dsp) || key.KeyIs(Keys.DspPlayer) || key.KeyIs(Keys.DspVolume) || (key.KeyIs(Keys.SoundMixer) && _profile.SoundMixer))
             {
                 if (p.AllowDsp)
                 {
                     ProcessDspKey(key, soundscape, chain);
+                }
+            }
+            else if (key.KeyIs(Keys.FadeTime) && _profile.FadeTimeKey)
+            {
+                // Garry's Mod: only the top-level soundscape, and only a time above 0; loops added after this key fade in at 1/fadetime.
+                double seconds = EngineNumbers.Atof(key.String);
+                if (p.RecurseLevel < 1 && seconds > 0)
+                {
+                    p = p with { FadeRate = 1 / seconds };
+                    Raise(PreviewEventKind.FadeTimeSet, FormattableString.Invariant($"fadetime {seconds:0.###} s: the loops that follow fade in over {seconds:0.###} s."), Origin(chain, key, soundscape));
                 }
             }
             else if (key.KeyIs(Keys.PlayLooping))
@@ -557,6 +584,9 @@ public sealed class PreviewEngine : IDisposable
         string? wave = null;
         int pitch = 100;
         int positionIndex = -1;
+        bool randomPosition = false;
+        Vector3? point = null;
+        double radius = 0;
 
         foreach (var key in ambient.Children)
         {
@@ -572,9 +602,24 @@ public sealed class PreviewEngine : IDisposable
             {
                 wave = key.String;
             }
+            else if (key.KeyIs(Keys.Origin) && _profile.OriginKey)
+            {
+                point = ReadOrigin(key.String);
+            }
+            else if (key.KeyIs(Keys.Radius) && _profile.Reads(KeyScope.Looping, Keys.Radius))
+            {
+                radius = EngineNumbers.Atof(key.String);
+            }
             else if (key.KeyIs(Keys.Position))
             {
-                positionIndex = p.StartingPosition + EngineNumbers.KeyValuesInt(key.String);
+                if (_profile.LoopRandomPosition && string.Equals(key.String, "random", StringComparison.OrdinalIgnoreCase))
+                {
+                    randomPosition = true;
+                }
+                else
+                {
+                    positionIndex = p.StartingPosition + EngineNumbers.KeyValuesInt(key.String);
+                }
             }
             else if (key.KeyIs(Keys.Attenuation))
             {
@@ -597,15 +642,40 @@ public sealed class PreviewEngine : IDisposable
             positionIndex = p.PositionOverride;
         }
 
+        // Garry's Mod: an ambientoriginoverride from a nesting playsoundscape places sounds that still have no position.
+        if (p.AmbientOrigin is { } ambientOrigin && positionIndex < 0)
+        {
+            point = ambientOrigin;
+        }
+
         if (volume == 0 || wave is null)
         {
             Raise(PreviewEventKind.NotPlayed, wave is null ? "playlooping has no wave: not played." : "playlooping has volume 0 (or none): not played.", origin, wave);
             return;
         }
 
+        if (radius > 0)
+        {
+            Raise(PreviewEventKind.NotSimulated, $"radius {EngineNumbers.Format(radius)}: Garry's Mod then sets the soundlevel to 0 and scales the volume by distance itself; that curve is not simulated, the loop plays with soundlevel 0.", origin, wave);
+            soundLevel = 0;
+        }
+
+        if (randomPosition)
+        {
+            // GenerateRandomSoundPosition, once for the loop.
+            AddLoopingSound(wave, false, volume, soundLevel, pitch, RandomSoundPosition(), -1, origin, p.FadeRate, null);
+            return;
+        }
+
+        if (point is { } at)
+        {
+            AddLoopingSound(wave, false, volume, soundLevel, pitch, _listener.Place(at), -1, origin, p.FadeRate, at);
+            return;
+        }
+
         if (positionIndex < 0)
         {
-            AddLoopingSound(wave, true, volume, SoundLevels.Norm, pitch, default, -1, origin);
+            AddLoopingSound(wave, true, volume, SoundLevels.Norm, pitch, default, -1, origin, p.FadeRate, null);
             return;
         }
 
@@ -615,7 +685,22 @@ public sealed class PreviewEngine : IDisposable
             return;
         }
 
-        AddLoopingSound(wave, false, volume, soundLevel, pitch, _listener.Slots[positionIndex], positionIndex, origin);
+        AddLoopingSound(wave, false, volume, soundLevel, pitch, _listener.Slots[positionIndex], positionIndex, origin, p.FadeRate, null);
+    }
+
+    /// <summary>Garry's Mod reads <c>origin</c> like this: split at commas (strtok, so empty parts are skipped), up to three atof values, the rest 0.</summary>
+    private static Vector3 ReadOrigin(string? text)
+    {
+        var parts = (text ?? string.Empty).Split(',', StringSplitOptions.RemoveEmptyEntries);
+        float At(int i) => i < parts.Length ? (float)EngineNumbers.Atof(parts[i]) : 0f;
+        return new Vector3(At(0), At(1), At(2));
+    }
+
+    /// <summary>GenerateRandomSoundPosition: a random angle on a circle of DEFAULT_SOUND_RADIUS around the listener.</summary>
+    private PositionSlot RandomSoundPosition()
+    {
+        double angle = -180 + (_random.NextDouble() * 360);
+        return new PositionSlot(true, ListenerSetup.DefaultSoundRadius, 90 - angle);
     }
 
     private bool PositionAvailable(int index) => index <= 31 && _listener.IsAvailable(index);
@@ -628,6 +713,7 @@ public sealed class PreviewEngine : IDisposable
         var entry = new RandomEntry(origin) { MasterVolume = p.MasterVolume };
         int positionIndex = -1;
         bool randomPosition = false;
+        Vector3? point = null;
 
         foreach (var key in playRandom.Children)
         {
@@ -660,6 +746,10 @@ public sealed class PreviewEngine : IDisposable
                 // Every child counts, whatever its key.
                 entry.Waves = key.Children;
             }
+            else if (key.KeyIs(Keys.Origin) && _profile.OriginKey)
+            {
+                point = ReadOrigin(key.String);
+            }
             else if (key.KeyIs(Keys.Position))
             {
                 if (string.Equals(key.String, "random", StringComparison.OrdinalIgnoreCase))
@@ -683,19 +773,31 @@ public sealed class PreviewEngine : IDisposable
             randomPosition = false;
         }
 
+        // Garry's Mod: an ambientoriginoverride places sounds that still have no position, and wins over "random" here.
+        if (p.AmbientOrigin is { } ambientOrigin && positionIndex < 0)
+        {
+            point = ambientOrigin;
+            randomPosition = false;
+        }
+
         if (entry.Waves.Count == 0)
         {
             Raise(PreviewEventKind.NotPlayed, "playrandom has no rndwave entries: not played.", origin);
             return;
         }
 
-        if (positionIndex < 0 && !randomPosition)
+        if (positionIndex < 0 && !randomPosition && point is null)
         {
             entry.IsAmbient = true;
         }
         else if (randomPosition)
         {
             entry.IsRandomPosition = true;
+        }
+        else if (point is { } at)
+        {
+            entry.WorldPoint = at;
+            entry.Position = _listener.Place(at);
         }
         else
         {
@@ -752,6 +854,11 @@ public sealed class PreviewEngine : IDisposable
                     sub = sub with { AmbientPositionOverride = pin.StartingPosition + EngineNumbers.KeyValuesInt(key.String) };
                 }
             }
+            else if (key.KeyIs(Keys.AmbientOriginOverride) && _profile.AmbientOriginOverride)
+            {
+                // Unlike the position overrides, Garry's Mod replaces an inherited one.
+                sub = sub with { AmbientOrigin = ReadOrigin(key.String) };
+            }
             else if (key.KeyIs(Keys.Name))
             {
                 name = key.String;
@@ -776,7 +883,8 @@ public sealed class PreviewEngine : IDisposable
 
     // ---- Looping sounds -------------------------------------------------------------------------------------
 
-    private void AddLoopingSound(string wave, bool isAmbient, double volume, int soundLevel, int pitch, PositionSlot position, int positionIndex, SoundOrigin origin)
+    private void AddLoopingSound(string wave, bool isAmbient, double volume, int soundLevel, int pitch, PositionSlot position, int positionIndex, SoundOrigin origin,
+        double fadeRate, Vector3? worldPoint)
     {
         LoopSlot? slot = null;
         bool forceUpdate = false;
@@ -823,6 +931,8 @@ public sealed class PreviewEngine : IDisposable
         slot.PositionIndex = positionIndex;
         slot.SoundLevel = soundLevel;
         slot.Origin = origin;
+        slot.WorldPoint = worldPoint;
+        slot.BeginFade(fadeRate, _profile.CurvedFade);
 
         if (!reused)
         {
@@ -853,13 +963,13 @@ public sealed class PreviewEngine : IDisposable
 
     private void UpdateLoopingSounds(double frameTime)
     {
-        double amount = FadeTime > 0 ? frameTime / FadeTime : frameTime;
         for (int i = _loops.Count - 1; i >= 0; i--)
         {
             var slot = _loops[i];
             if (slot.VolumeCurrent != slot.VolumeTarget)
             {
-                slot.VolumeCurrent = Approach(slot.VolumeTarget, slot.VolumeCurrent, amount);
+                // Linear: frametime / soundscape_fadetime (or 1/fadetime for loops after a fadetime key).
+                slot.VolumeCurrent = slot.Curved ? CurvedFadeStep(slot, frameTime) : Approach(slot.VolumeTarget, slot.VolumeCurrent, frameTime * slot.FadeRate);
                 if (slot.VolumeTarget == 0 && slot.VolumeCurrent == 0)
                 {
                     StopVoice(slot);
@@ -933,6 +1043,34 @@ public sealed class PreviewEngine : IDisposable
         }
 
         return null;
+    }
+
+    /// <summary>
+    /// Garry's Mod's loop fade: progress t advances by frametime × rate; the volume is start + (target − start) × f with
+    /// f = sin(t·π/2) when rising and 1 − cos(t·π/2) when falling; at t ≥ 1 it is the target.
+    /// </summary>
+    public static double CurvedFadeStep(double start, double target, ref double progress, ref double rate, double frameTime)
+    {
+        progress += frameTime * rate;
+        if (progress >= 1)
+        {
+            progress = 1;
+            rate = 0;
+            return target;
+        }
+
+        double delta = target - start;
+        double f = delta >= 0 ? Math.Sin(progress * Math.PI / 2) : 1 - Math.Cos(progress * Math.PI / 2);
+        return start + (delta * f);
+    }
+
+    private static double CurvedFadeStep(LoopSlot slot, double frameTime)
+    {
+        double progress = slot.FadeProgress, rate = slot.FadeRate;
+        double volume = CurvedFadeStep(slot.FadeStart, slot.VolumeTarget, ref progress, ref rate, frameTime);
+        slot.FadeProgress = progress;
+        slot.FadeRate = rate;
+        return volume;
     }
 
     private static double Approach(double target, double value, double speed)
@@ -1041,7 +1179,7 @@ public sealed class PreviewEngine : IDisposable
         string wave = r.Waves[waveId].String;
         double volume = r.MasterVolume * RandomInterval(r.Volume);
         int soundLevel = 0;
-        PositionSlot position = r.Position;
+        PositionSlot position = r.WorldPoint is { } w ? _listener.Place(w) : r.Position;
         int pitch;
         if (r.IsAmbient)
         {
@@ -1053,9 +1191,7 @@ public sealed class PreviewEngine : IDisposable
             pitch = (int)RandomInterval(r.Pitch);
             if (r.IsRandomPosition)
             {
-                // GenerateRandomSoundPosition: a random angle on a circle of DEFAULT_SOUND_RADIUS around the listener.
-                double angle = -180 + (_random.NextDouble() * 360);
-                position = new PositionSlot(true, ListenerSetup.DefaultSoundRadius, 90 - angle);
+                position = RandomSoundPosition();
             }
         }
 
@@ -1077,13 +1213,15 @@ public sealed class PreviewEngine : IDisposable
             return;
         }
 
-        var shot = new OneShot(r.Origin, wave, volume, pitch, soundLevel, r.IsAmbient, position, r.IsRandomPosition ? -1 : r.PositionIndex);
+        var shot = new OneShot(r.Origin, wave, volume, pitch, soundLevel, r.IsAmbient, position, r.IsRandomPosition ? -1 : r.PositionIndex) { WorldPoint = r.WorldPoint };
         shot.MixParams = _mixer.Dsp?.CurrentMix ?? DspMixParams.Default;
         shot.Voice = _mixer.Play(clip, 0, 0, pitch * Controls.PitchScale, shot);
         (shot.BaseLeft, shot.BaseRight) = Gains(volume, soundLevel, r.IsAmbient, position, wave, clip);
         shot.BaseDspMix = WetShare(shot.MixParams, soundLevel, r.IsAmbient, position, wave);
         _oneShots.Add(shot);
-        string where = r.IsAmbient ? "ambient" : r.IsRandomPosition ? $"random position ({position.Azimuth:0}°)" : $"position {r.PositionIndex}";
+        string where = r.IsAmbient ? "ambient" : r.IsRandomPosition ? $"random position ({position.Azimuth:0}°)"
+            : r.WorldPoint is { } p ? FormattableString.Invariant($"origin {p.X:0.#}, {p.Y:0.#}, {p.Z:0.#} ({position.Distance:0} units, {position.Azimuth:0}°)")
+            : $"position {r.PositionIndex}";
         Raise(PreviewEventKind.RandomPlayed, $"{wave}: volume {volume:0.###}, pitch {pitch}, {(r.IsAmbient ? string.Empty : $"soundlevel {soundLevel} dB, ")}{where}.", r.Origin, wave);
     }
 
@@ -1150,7 +1288,10 @@ public sealed class PreviewEngine : IDisposable
         }
     }
 
-    private readonly record struct SubParams(double MasterVolume, int StartingPosition, int RecurseLevel, int PositionOverride, int AmbientPositionOverride, bool AllowDsp);
+    /// <param name="FadeRate">Fade-in speed of the loops added with these parameters (Garry's Mod: 1/fadetime).</param>
+    /// <param name="AmbientOrigin">Garry's Mod's ambientoriginoverride, inherited by nested soundscapes.</param>
+    private readonly record struct SubParams(double MasterVolume, int StartingPosition, int RecurseLevel, int PositionOverride, int AmbientPositionOverride, bool AllowDsp,
+        double FadeRate, Vector3? AmbientOrigin);
 
     private sealed class LoopSlot
     {
@@ -1184,6 +1325,27 @@ public sealed class PreviewEngine : IDisposable
         public Voice? Voice { get; set; }
 
         public SoundOrigin Origin { get; set; } = null!;
+
+        /// <summary>A fixed point of the map (Garry's Mod origin), re-placed when the listener moves.</summary>
+        public Vector3? WorldPoint { get; set; }
+
+        // Garry's Mod keeps each loop's own fade: start volume, progress 0..1, speed and curve.
+        public double FadeStart { get; set; }
+
+        public double FadeProgress { get; set; }
+
+        public double FadeRate { get; set; }
+
+        public bool Curved { get; set; }
+
+        /// <summary>Starts a fade from the current volume towards <see cref="VolumeTarget"/>.</summary>
+        public void BeginFade(double rate, bool curved)
+        {
+            FadeStart = VolumeCurrent;
+            FadeProgress = 0;
+            FadeRate = rate;
+            Curved = curved;
+        }
     }
 
     private sealed class RandomEntry
@@ -1211,6 +1373,8 @@ public sealed class PreviewEngine : IDisposable
         public PositionSlot Position { get; set; }
 
         public int PositionIndex { get; set; } = -1;
+
+        public Vector3? WorldPoint { get; set; }
 
         public double NextPlayTime { get; set; }
     }
@@ -1248,6 +1412,8 @@ public sealed class PreviewEngine : IDisposable
         public PositionSlot Position { get; set; }
 
         public int PositionIndex { get; }
+
+        public Vector3? WorldPoint { get; init; }
 
         public Voice Voice { get; set; } = null!;
 

@@ -34,6 +34,21 @@ public sealed class WaveformViewport
         FitAll();
     }
 
+    /// <summary>The sound changed length after an edit: keep the zoom and position where possible.</summary>
+    public void UpdateTotal(int totalFrames)
+    {
+        bool wasFit = FramesPerPixel >= MaxFramesPerPixel - 1e-9;
+        TotalFrames = Math.Max(0, totalFrames);
+        if (wasFit)
+        {
+            FitAll();
+        }
+        else
+        {
+            Clamp();
+        }
+    }
+
     public void Resize(double widthPixels)
     {
         bool wasFit = FramesPerPixel >= MaxFramesPerPixel - 1e-9;
