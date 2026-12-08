@@ -77,6 +77,9 @@ public sealed class AppSettings
     /// <summary>Last folder the Audio editor's "Open sound" picker opened a file from, so it starts there next time.</summary>
     public string? LastSoundFolder { get; set; }
 
+    /// <summary>Features whose "NEW" tag the user has already seen (hovered or clicked); see <c>Controls.NewBadge</c>.</summary>
+    public HashSet<string> SeenFeatures { get; set; } = new();
+
     public static AppSettings Load()
     {
         try

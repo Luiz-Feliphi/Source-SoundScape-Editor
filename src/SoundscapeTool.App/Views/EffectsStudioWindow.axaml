@@ -31,7 +31,7 @@
     <!-- ===== the sounds to process, then the effects by category ===== -->
     <DockPanel Grid.Column="0">
       <TextBlock DockPanel.Dock="Top" Text="EFFECTS STUDIO" Classes="header" Margin="4,2,0,8" />
-      <Border x:Name="SourcesZone" DockPanel.Dock="Top" Margin="0,0,0,8" Padding="6" CornerRadius="6" Background="{StaticResource PanelBrush}"
+      <Border x:Name="SourcesZone" c:NewBadge.Feature="1.0.5/effects-sources" DockPanel.Dock="Top" Margin="0,0,0,8" Padding="6" CornerRadius="6" Background="{StaticResource PanelBrush}"
               BorderBrush="{StaticResource BorderBrushSoft}" BorderThickness="1">
         <DockPanel>
           <TextBlock DockPanel.Dock="Top" Text="SOURCES" Classes="header" FontSize="10.5" Margin="2,0,0,4" />

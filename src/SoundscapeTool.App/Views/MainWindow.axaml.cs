@@ -677,7 +677,7 @@ public partial class MainWindow : Window, IDialogs
 
     private async void OnAbout(object? sender, RoutedEventArgs e) =>
         await ShowMessageAsync("About Soundscape Tool",
-            "Soundscape Tool 0.1 — a free, open-source editor for Source Engine soundscapes.\n\n" +
+            $"Soundscape Tool {UpdateService.CurrentVersion} — a free, open-source editor for Source Engine soundscapes.\n\n" +
             "Edits soundscape scripts without losing comments, duplicate keys or unknown entries; finds the sounds in your games " +
             "(folders, VPK and GMA); previews soundscapes with a local simulation of the engine's soundscape rules.\n\n" +
             "Built with Avalonia, AvaloniaEdit, NAudio, NLayer and CommunityToolkit.Mvvm (MIT). Not affiliated with Valve.\n\n" +

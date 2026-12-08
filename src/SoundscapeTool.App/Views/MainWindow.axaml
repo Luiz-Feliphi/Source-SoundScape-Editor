@@ -159,10 +159,14 @@
           <MenuItem Header="Follow the selected soundscape" ToggleType="CheckBox" IsChecked="{Binding Preview.FollowSelection}" />
         </MenuItem>
         <MenuItem Header="_Help">
+          <MenuItem Header="Check for _updates…" Command="{Binding CheckForUpdatesCommand}" />
           <MenuItem Header="About Soundscape Tool" Click="OnAbout" />
         </MenuItem>
       </Menu>
       <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="2" Margin="0,0,8,0" VerticalAlignment="Center">
+        <Button Classes="accent" Command="{Binding InstallUpdateCommand}" Content="{Binding UpdateText}" IsVisible="{Binding IsUpdateAvailable}"
+                Margin="0,0,12,0" Padding="10,2" VerticalAlignment="Center" AutomationProperties.Name="Install update"
+                ToolTip.Tip="A newer version of Soundscape Tool is available. Click to download and install it; the app restarts." />
         <TextBlock Text="{Binding Preview.PlayingName}" Classes="muted" VerticalAlignment="Center" Margin="0,0,8,0" />
         <Button Classes="tool" ToolTip.Tip="Play / pause (F5)" Command="{Binding PlayPauseCommand}">
           <PathIcon Data="{StaticResource IconPlay}" Foreground="{StaticResource OkBrush}" />
@@ -325,7 +329,7 @@
                     <StackPanel Orientation="Horizontal">
                       <ToggleButton Classes="tool" IsChecked="{Binding !EnvelopeTool}" Command="{Binding SetToolCommand}" CommandParameter="select" AutomationProperties.Name="Selection tool"
                                     ToolTip.Tip="Selection tool: drag to select, drag an edge to adjust it"><PathIcon Data="{StaticResource IconSelectTool}" /></ToggleButton>
-                      <ToggleButton Classes="tool" IsChecked="{Binding EnvelopeTool}" Command="{Binding SetToolCommand}" CommandParameter="envelope" AutomationProperties.Name="Envelope tool"
+                      <ToggleButton Classes="tool" IsChecked="{Binding EnvelopeTool}" Command="{Binding SetToolCommand}" CommandParameter="envelope" AutomationProperties.Name="Envelope tool" c:NewBadge.Feature="1.0.4/envelope-tool"
                                     ToolTip.Tip="Envelope tool: click to add a volume point, drag to move it, Ctrl+click to remove it. Play hears it; Apply envelope (Time and level tab) makes it permanent."><PathIcon Data="{StaticResource IconEnvelopeTool}" /></ToggleButton>
                     </StackPanel>
                   </Border>
@@ -365,7 +369,7 @@
                       <Button Classes="tool" Click="OnWaveZoomSelection" AutomationProperties.Name="Fit selection" ToolTip.Tip="Fit selection (Ctrl+E)"><PathIcon Data="{StaticResource IconFitSelection}" /></Button>
                     </StackPanel>
                   </Border>
-                  <Button Classes="accent" Click="OnOpenEffectsStudio" Margin="0,0,0,4" AutomationProperties.Name="Effects Studio"
+                  <Button Classes="accent" Click="OnOpenEffectsStudio" Margin="0,0,0,4" AutomationProperties.Name="Effects Studio" c:NewBadge.Feature="1.0.4/effects-studio"
                           ToolTip.Tip="Effects Studio: reverb, echo, delay, EQ, dynamics, modulation, distortion, restoration and creative effects, with graphs, presets, before/after and chains">
                     <StackPanel Orientation="Horizontal" Spacing="5"><PathIcon Data="{StaticResource IconEffects}" Width="13" Height="13" /><TextBlock Text="Effects Studio" /></StackPanel>
                   </Button>
@@ -443,28 +447,6 @@
                             <Button Classes="tool" Content="Make stereo" Command="{Binding MakeStereoCommand}" ToolTip.Tip="Puts the mono channel on both sides" />
                           </WrapPanel>
                           <CheckBox IsChecked="{Binding PreviewEffects}" Content="Preview instead of applying (plays the result on the selection, or 10 s from the cursor)" />
-                        </StackPanel>
-                      </ScrollViewer>
-                    </TabItem>
-                    <TabItem Header="Time and level" FontSize="12">
-                      <ScrollViewer>
-                        <StackPanel Spacing="6">
-                          <TextBlock Classes="muted" FontSize="11.5" TextWrapping="Wrap"
-                                     Text="Speed changes length and pitch together (like a tape). Tempo changes the length only. Pitch changes the pitch only. They work on the selection, or the whole sound." />
-                          <WrapPanel>
-                            <Button Classes="tool" Content="Change speed…" Command="{Binding ChangeSpeedCommand}" ToolTip.Tip="Faster = shorter and higher; slower = longer and lower" />
-                            <Button Classes="tool" Content="Change tempo…" Command="{Binding ChangeTempoCommand}" ToolTip.Tip="Shorter or longer at the same pitch (WSOLA time stretch)" />
-                            <Button Classes="tool" Content="Change pitch…" Command="{Binding ChangePitchCommand}" ToolTip.Tip="Higher or lower at the same length (time stretch + resample)" />
-                            <Border Width="1" Background="{StaticResource BorderBrushSoft}" Margin="6,4" />
-                            <Button Classes="tool" Content="Duplicate" Command="{Binding DuplicateSelectionCommand}" ToolTip.Tip="Puts a copy of the selection right after it (Ctrl+D)" />
-                            <Button Classes="tool" Content="Repeat…" Command="{Binding RepeatSelectionCommand}" ToolTip.Tip="Plays the selection several times in a row" />
-                          </WrapPanel>
-                          <WrapPanel>
-                            <TextBlock Text="Volume envelope:" VerticalAlignment="Center" Margin="0,0,6,0" />
-                            <ToggleButton Classes="tool" IsChecked="{Binding EnvelopeTool}" Content="Draw" ToolTip.Tip="The envelope tool (click on the waveform to add points)" />
-                            <Button Classes="tool" Content="Apply envelope" Command="{Binding ApplyEnvelopeCommand}" ToolTip.Tip="Makes the drawn envelope part of the sound (one undo step)" />
-                            <Button Classes="tool" Content="Clear envelope" Command="{Binding ClearEnvelopeCommand}" />
-                          </WrapPanel>
                         </StackPanel>
                       </ScrollViewer>
                     </TabItem>
@@ -891,7 +873,7 @@
                   <CheckBox Content="Live" IsChecked="{Binding LiveUpdate}" Margin="10,0,0,0" ToolTip.Tip="Apply edits to the preview while it plays" />
                   <CheckBox Content="Follow" IsChecked="{Binding FollowSelection}" Margin="6,0,0,0" ToolTip.Tip="Switch the preview when another soundscape is selected (like walking into another env_soundscape)" />
                   <Button Classes="tool" Content="Reset" Command="{Binding ResetControlsCommand}" ToolTip.Tip="Clear mute, solo, gain, variants and pitch scale" Margin="6,0,0,0" />
-                  <Button Classes="tool" Click="OnOpenSpatialPreview" Margin="6,0,0,0" AutomationProperties.Name="Spatial Preview"
+                  <Button Classes="tool" Click="OnOpenSpatialPreview" Margin="6,0,0,0" AutomationProperties.Name="Spatial Preview" c:NewBadge.Feature="1.0.4/spatial-map"
                           ToolTip.Tip="Spatial Preview: a top-down map to walk the listener around the soundscape's positions, with the engine's distance rings">
                     <StackPanel Orientation="Horizontal" Spacing="4"><PathIcon Data="{StaticResource IconSpatial}" Width="13" Height="13" /><TextBlock Text="Spatial map" /></StackPanel>
                   </Button>

@@ -2,6 +2,7 @@ using Avalonia;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
 using Avalonia.Threading;
+using SoundscapeTool.App.Controls;
 using SoundscapeTool.App.Services;
 using SoundscapeTool.App.ViewModels;
 using SoundscapeTool.App.Views;
@@ -23,10 +24,13 @@ public sealed class SoundscapeApp : Application
             var vm = new MainViewModel(window);
             window.DataContext = vm;
             desktop.MainWindow = window;
+            NewBadge.Settings = vm.Settings;
+            vm.CloseRequested += window.Close;
             desktop.Exit += (_, _) =>
             {
                 vm.AutosaveOnExit();
                 vm.Dispose();
+                vm.ApplyPendingUpdate();
             };
             vm.Initialize(desktop.Args ?? Array.Empty<string>());
 
@@ -45,6 +49,7 @@ public sealed class SoundscapeApp : Application
                 // Sounds and the files that could not be opened (scripts and the .ssp were handled above).
                 await vm.OpenLaunchFilesAsync(vm.StartupFiles.Where(f => f.Kind is not (LaunchKind.Script or LaunchKind.Progress)).ToList(), confirm: false);
                 vm.StartAutosave();
+                await vm.CheckForUpdatesAsync(quiet: true);
             };
 
             // A second launch (another file double-clicked while the editor is open) hands its files to this window.
