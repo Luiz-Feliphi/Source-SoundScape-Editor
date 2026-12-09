@@ -186,7 +186,7 @@ public sealed class BspMap
         {
             int id = I(texdataB[((i * 32) + 12)..]);
             names[i] = string.Empty;
-            if (id >= 0 && (id * 4) + 4 <= stringTable.Length)
+            if (id >= 0 && ((long)id * 4) + 4 <= stringTable.Length)
             {
                 int offset = I(stringTable[(id * 4)..]);
                 if (offset >= 0 && offset < stringData.Length)
@@ -199,7 +199,52 @@ public sealed class BspMap
 
         string entities = Encoding.ASCII.GetString(Bytes(Lump(0))).TrimEnd('\0');
         byte[] pakfile = Bytes(Lump(40)).ToArray();
+        Validate(planes, nodes, leafs, leafBrushes, brushes, sides);
         return new BspMap(version, planes, nodes, leafs, leafBrushes, brushes, sides, texinfoFlags, texinfoData, names, entities, pakfile);
+    }
+
+    /// <summary>
+    /// Checks every index the trace follows, so a damaged map fails here with <see cref="InvalidDataException"/> instead of on the
+    /// audio thread. Children must come after their node (vbsp writes the tree in pre-order), which also rules out cycles.
+    /// </summary>
+    private static void Validate(Plane[] planes, Node[] nodes, Leaf[] leafs, ushort[] leafBrushes, Brush[] brushes, Side[] sides)
+    {
+        for (int i = 0; i < nodes.Length; i++)
+        {
+            var n = nodes[i];
+            if ((uint)n.Plane >= (uint)planes.Length || !ChildOk(i, n.Front) || !ChildOk(i, n.Back))
+            {
+                throw new InvalidDataException($"BSP node {i} points outside the map.");
+            }
+        }
+
+        bool ChildOk(int parent, int child) => child < 0 ? -1 - child < leafs.Length : child > parent && child < nodes.Length;
+
+        foreach (var leaf in leafs)
+        {
+            if (leaf.FirstLeafBrush + leaf.NumLeafBrushes > leafBrushes.Length)
+            {
+                throw new InvalidDataException("BSP leaf brush list lies outside the map.");
+            }
+        }
+
+        if (leafBrushes.Any(b => b >= brushes.Length))
+        {
+            throw new InvalidDataException("BSP leaf points to a missing brush.");
+        }
+
+        foreach (var brush in brushes)
+        {
+            if (brush.FirstSide < 0 || brush.NumSides < 0 || (long)brush.FirstSide + brush.NumSides > sides.Length)
+            {
+                throw new InvalidDataException("BSP brush sides lie outside the map.");
+            }
+        }
+
+        if (sides.Any(side => side.Plane >= planes.Length))
+        {
+            throw new InvalidDataException("BSP brush side points to a missing plane.");
+        }
     }
 
     /// <summary>Reads a file packed into the map (the pakfile lump, a zip), or null when it is not there.</summary>

@@ -2,14 +2,14 @@
 
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
-    <TargetFramework>net8.0</TargetFramework>
+    <TargetFramework>net10.0</TargetFramework>
     <AssemblyName>SoundscapeTool</AssemblyName>
     <RootNamespace>SoundscapeTool.App</RootNamespace>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>Assets\SoundScapeEditor-logo.ico</ApplicationIcon>
     <BuiltInComInteropSupport>true</BuiltInComInteropSupport>
     <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
-    <Version>1.0.7</Version>
+    <Version>1.0.8</Version>
     <Product>Soundscape Tool</Product>
     <Description>Free, open-source soundscape editor for Source engine games.</Description>
   </PropertyGroup>

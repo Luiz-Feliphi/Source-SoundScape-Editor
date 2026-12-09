@@ -17,8 +17,9 @@
 Justificativa: equilíbrio entre desempenho e produtividade, portabilidade real, ecossistema de áudio maduro e toolchain
 disponível (o projeto se mantém compilável desde já).
 
-**Framework alvo:** `net8.0` porque é o único SDK instalado. O .NET 8 saiu de suporte em 10/11/2026. Migrar para
-`net10.0` (LTS) é tarefa da Fase 8 assim que o SDK 10 for instalado; o código não usa nada específico do 8.
+**Framework alvo:** `net10.0` (LTS, suporte até 11/2028). Migrado do `net8.0` na auditoria LTS de 09/12/2026: o .NET 8 saiu de
+suporte em 10/11/2026 e o build self-contained embutia um runtime sem correções de segurança. Nenhuma mudança de código foi
+necessária; os 815 testes passam em `net10.0`.
 
 ## 2. Módulos
 

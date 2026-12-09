@@ -8,8 +8,19 @@ namespace SoundscapeTool.App.Tests;
 
 public sealed class UpdateAndNewBadgeTests
 {
-    private static string Release(string tag, string asset) =>
-        $$"""{ "tag_name": "{{tag}}", "assets": [ { "name": "{{asset}}", "browser_download_url": "https://example.test/{{asset}}" } ] }""";
+    private const string Digest = "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789ABCDEF";
+
+    private static string Release(string tag, string asset, string host = "github.com", string? digest = Digest) =>
+        $$"""{ "tag_name": "{{tag}}", "assets": [ { "name": "{{asset}}", "browser_download_url": "https://{{host}}/o/r/releases/download/{{tag}}/{{asset}}", "digest": {{(digest is null ? "null" : "\"" + digest + "\"")}} } ] }""";
+
+    [Theory]
+    [InlineData("example.test", Digest)]          // not GitHub
+    [InlineData("github.com.evil.test", Digest)]  // look-alike host
+    [InlineData("github.com", null)]              // no digest to check the download against
+    [InlineData("github.com", "sha256:abc")]      // malformed digest
+    [InlineData("github.com", "md5:0123456789abcdef0123456789abcdef")]
+    public void Release_without_a_trusted_link_and_digest_is_not_offered(string host, string? digest) =>
+        Assert.Null(UpdateService.ParseRelease(Release("v1.0.6", "SoundscapeTool-1.0.6-win-x64-portable.zip", host, digest), new Version(1, 0, 5, 0)));
 
     [Fact]
     public void Newer_release_with_a_portable_zip_is_offered()
@@ -18,6 +29,7 @@ public sealed class UpdateAndNewBadgeTests
         Assert.NotNull(update);
         Assert.Equal(new Version(1, 0, 6), update!.Version);
         Assert.EndsWith("SoundscapeTool-1.0.6-win-x64-portable.zip", update.DownloadUrl);
+        Assert.Equal("0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef", update.Sha256);
     }
 
     [Theory]
@@ -36,6 +48,7 @@ public sealed class UpdateAndNewBadgeTests
         Assert.Contains(@"$src = 'C:\Temp\it''s\files'", script);
         Assert.Contains(@"$dst = 'C:\Users\João\SoundscapeTool'", script);
         Assert.Contains("-ne 'portable.txt'", script);
+        Assert.Contains("if (-not $ok", script); // a failed copy puts the old files back
     }
 
     [AvaloniaFact]

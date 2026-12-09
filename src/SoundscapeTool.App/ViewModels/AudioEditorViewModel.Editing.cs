@@ -420,7 +420,8 @@ public sealed partial class AudioEditorViewModel
         {
             var r = range ?? new FrameRange(Cursor < Clip.FrameCount ? Cursor : 0, Math.Min(Clip.FrameCount, (Cursor < Clip.FrameCount ? Cursor : 0) + (Clip.SampleRate * 10)));
             var piece = ClipEditing.Slice(Clip, r, LoopPlayback ? 0 : -1, Mono);
-            effect(piece, null);
+            // Off the UI thread: a long selection through a heavy effect takes seconds (noise reduction ≈ 26 ms per second of audio).
+            await Task.Run(() => effect(piece, null));
             StartPlayback(piece, r.Start, $"Previewing {label} — not applied. Turn off Preview to apply it.");
             return false;
         }

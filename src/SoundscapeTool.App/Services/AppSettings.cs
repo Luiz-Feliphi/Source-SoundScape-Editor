@@ -91,7 +91,18 @@ public sealed class AppSettings
         }
         catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException)
         {
-            // A damaged settings file must never stop the application; defaults are used instead.
+            // A damaged settings file must never stop the application; defaults are used instead, and the damaged file is kept
+            // as settings.json.bad (like installations.json) so the next save does not destroy what could still be recovered.
+            if (ex is JsonException)
+            {
+                try
+                {
+                    File.Copy(AppPaths.SettingsFile, AppPaths.SettingsFile + ".bad", overwrite: true);
+                }
+                catch (Exception copy) when (copy is IOException or UnauthorizedAccessException)
+                {
+                }
+            }
         }
 
         return new AppSettings();

@@ -1,0 +1,59 @@
+# Soundscape Tool 1.0.8 — release notes (LTS candidate)
+
+Status: **release candidate** (see [LTS_RELEASE_AUDIT.md](LTS_RELEASE_AUDIT.md)).
+
+## Highlights since 1.0.6
+
+- **Map acoustics in the preview.** "Map…" loads a `.bsp`. The preview then traces occlusion, the `dsp_spatial` wall delays
+  and the `dsp 1` automatic room against the map's brushes, and the listener starts at `info_player_start`.
+- **dsp_facingaway** setting. Stereo `<` waves crossfade between their front and rear takes, as the engine does.
+- Sound mixers (`soundmixers.txt`), every DSP processor of the engine, a seed for replayable previews, and "▶ In game".
+
+## Changes in 1.0.8 (LTS audit)
+
+### Platform
+- Runs on **.NET 10 (LTS, supported until November 2028)**. Earlier builds bundled .NET 8, which went out of support on 2026-11-10.
+
+### Security
+- In-app updates only download from `github.com` over HTTPS. Each download is checked against the SHA-256 digest GitHub
+  publishes for it, and a file that does not match is never installed.
+- An update that fails part-way now restores the previous version instead of leaving a mix of files.
+
+### Fixed
+- Opening a damaged MP3 in the Audio editor closed the application. It is now reported as "not a playable MP3 file".
+- Loading a damaged `.bsp` with "Map…" could close the application or freeze the preview. Damaged maps are now refused with a message.
+- Previewing an effect over a long selection froze the window. It now runs in the background.
+- A damaged `settings.json` was silently discarded. It is now kept as `settings.json.bad`.
+- Saved rule presets are written atomically.
+- Very large MP3 files (over 357 MB) could fail to open.
+
+### Added
+- `crash.log` in the settings folder records any fatal error, with the version and the Windows build.
+
+### Build and release
+- `build/publish.ps1` refuses to build from uncommitted changes (`-AllowDirty` for local tests only).
+- Test dependencies updated (xUnit 2.9.3). The vulnerable transitive packages are gone.
+
+## Compatibility
+
+| | |
+|---|---|
+| OS | Windows 10/11 x64. The build includes the .NET runtime, so nothing needs installing. |
+| Games | Any Source game or mod found by its `gameinfo.txt`: Steam libraries, `sourcemods`, or a folder added by hand. Tested with Garry's Mod installs and the 92-file soundscape corpus (HL2, episodes, TF2, CS:S, DoD:S, Portal, GMod and others). |
+| Files | Soundscape scripts are read and written losslessly: repeated keys, comments, unknown keys and order are kept. Settings and session files (`.ssp`) from 1.0.x open unchanged. |
+| Audio | WAV (PCM 8/16/24/32, float, MS-ADPCM, IMA-ADPCM) and MP3. Ogg is not supported. |
+
+## Installation
+
+- **Portable:** unzip `SoundscapeTool-1.0.8-win-x64-portable.zip` anywhere and run `SoundscapeTool.exe`. Settings stay in `data\`
+  next to it. Delete `portable.txt` to keep them in `%APPDATA%\SoundscapeTool` instead.
+- **Installer:** `SoundscapeTool-1.0.8-setup.exe`, when published. It was not verified for this candidate.
+- **Update from 1.0.x:** Help › Check for updates, or replace the files. `portable.txt` and `data\` are kept.
+
+## Known limitations
+
+Summary (details in [LTS_KNOWN_ISSUES.md](LTS_KNOWN_ISSUES.md)):
+- The preview is a local simulation ported from the engine source. It was not compared with the running game.
+- Stereo output only.
+- Some engine DSP paths are not ported: `dsp_speaker`, timed presets, and the `^` and `#` wave prefixes.
+- The binaries are not code-signed.

@@ -6,8 +6,8 @@ using System.Text.Json;
 
 namespace SoundscapeTool.App.Services;
 
-/// <summary>A newer release found on GitHub.</summary>
-public sealed record UpdateInfo(Version Version, string Tag, string DownloadUrl);
+/// <summary>A newer release found on GitHub; <paramref name="Sha256"/> is the asset digest GitHub computed (lowercase hex).</summary>
+public sealed record UpdateInfo(Version Version, string Tag, string DownloadUrl, string Sha256);
 
 /// <summary>
 /// Finds a newer release on GitHub and installs it: the portable zip is downloaded and unpacked, and once the app has exited a
@@ -47,10 +47,16 @@ public static class UpdateService
 
         foreach (var asset in assets.EnumerateArray())
         {
+            // Only a github.com https link with GitHub's own SHA-256 digest is trusted: the file is checked against it before use.
             if (asset.GetProperty("name").GetString() is { } name && name.EndsWith(AssetSuffix, StringComparison.OrdinalIgnoreCase) &&
-                asset.GetProperty("browser_download_url").GetString() is { } url)
+                asset.GetProperty("browser_download_url").GetString() is { } url &&
+                Uri.TryCreate(url, UriKind.Absolute, out var uri) && uri.Scheme == Uri.UriSchemeHttps &&
+                uri.Host.Equals("github.com", StringComparison.OrdinalIgnoreCase) &&
+                asset.TryGetProperty("digest", out var d) && d.ValueKind == JsonValueKind.String &&
+                d.GetString() is { } digest && digest.StartsWith("sha256:", StringComparison.OrdinalIgnoreCase) &&
+                digest.Length == 7 + 64 && digest[7..].All(Uri.IsHexDigit))
             {
-                return new UpdateInfo(Normalize(version), tag, url);
+                return new UpdateInfo(Normalize(version), tag, url, digest[7..].ToLowerInvariant());
             }
         }
 
@@ -75,17 +81,24 @@ public static class UpdateService
             long? total = response.Content.Headers.ContentLength;
             await using var source = await response.Content.ReadAsStreamAsync(cancel);
             await using var target = File.Create(zip);
+            using var hash = System.Security.Cryptography.IncrementalHash.CreateHash(System.Security.Cryptography.HashAlgorithmName.SHA256);
             var buffer = new byte[81920];
             long done = 0;
             int read;
             while ((read = await source.ReadAsync(buffer, cancel)) > 0)
             {
                 await target.WriteAsync(buffer.AsMemory(0, read), cancel);
+                hash.AppendData(buffer, 0, read);
                 done += read;
                 if (total > 0)
                 {
                     progress?.Report((double)done / total.Value);
                 }
+            }
+
+            if (Convert.ToHexString(hash.GetHashAndReset()).ToLowerInvariant() != update.Sha256)
+            {
+                throw new InvalidDataException("The downloaded update does not match the SHA-256 digest GitHub published for it; it was not installed.");
             }
         }
 
@@ -122,12 +135,21 @@ public static class UpdateService
             Wait-Process -Id {{processId}} -ErrorAction SilentlyContinue
             $src = {{Quote(files)}}
             $dst = {{Quote(installDirectory)}}
+            # A copy that fails half-way would leave a mix of two versions: keep the old files and put them back on failure.
+            $bak = Join-Path (Split-Path -Parent $src) 'backup'
+            Remove-Item -LiteralPath $bak -Recurse -Force -ErrorAction SilentlyContinue
+            Copy-Item -LiteralPath $dst -Destination $bak -Recurse -Force -ErrorAction SilentlyContinue
+            $ok = $false
             for ($i = 0; $i -lt 20; $i++) {
                 try {
                     Get-ChildItem -LiteralPath $src -Force | Where-Object { $_.Name -ne 'portable.txt' } |
                         Copy-Item -Destination $dst -Recurse -Force -ErrorAction Stop
+                    $ok = $true
                     break
                 } catch { Start-Sleep -Milliseconds 500 }
+            }
+            if (-not $ok -and (Test-Path -LiteralPath $bak)) {
+                Get-ChildItem -LiteralPath $bak -Force | Copy-Item -Destination $dst -Recurse -Force -ErrorAction SilentlyContinue
             }
             Start-Process -FilePath (Join-Path $dst 'SoundscapeTool.exe')
             """;

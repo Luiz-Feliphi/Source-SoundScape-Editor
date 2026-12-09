@@ -187,7 +187,7 @@ public class ModelTests
         }
 
         var reparsed = KvDocument.Parse(script.ToText());
-        Assert.Empty(reparsed.Diagnostics.Where(d => d.Severity == KvSeverity.Error));
+        Assert.DoesNotContain(reparsed.Diagnostics, d => d.Severity == KvSeverity.Error);
         Assert.Equal(before, SoundscapeScript.Parse(script.ToText()).Soundscapes.Count);
     }
 }
