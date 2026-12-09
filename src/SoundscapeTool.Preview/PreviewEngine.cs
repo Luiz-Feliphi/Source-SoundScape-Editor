@@ -34,6 +34,7 @@ public enum PreviewEventKind
     RecursionLimit,
     NotSimulated,
     DspChanged,
+    SoundMixerChanged,
     FadeTimeSet,
     Stopped,
 }
@@ -60,7 +61,9 @@ public sealed record ActiveSound(
     double Distance = 0,
     double DistanceGain = 1,
     double Wet = 0,
-    Vector3? WorldPoint = null);
+    Vector3? WorldPoint = null,
+    string? MixGroup = null,
+    double MixVolume = 1);
 
 /// <summary>A <c>playrandom</c> rule waiting for its next shot.</summary>
 public sealed record ScheduledRandom(SoundOrigin Origin, double NextPlayTime, Interval Time, int WaveCount, bool Ambient, bool RandomPosition, int PositionIndex);
@@ -126,7 +129,7 @@ public sealed class PreviewEngine : IDisposable
 
     private readonly Mixer _mixer;
     private readonly ClipCache _clips;
-    private readonly Random _random;
+    private Random _random;
     private readonly object _lock = new();
     private readonly ConcurrentQueue<Action> _commands = new();
     private readonly List<LoopSlot> _loops = new();
@@ -155,6 +158,12 @@ public sealed class PreviewEngine : IDisposable
     /// <summary>Raised on the audio thread. Handlers must be quick and must not call back into the engine synchronously.</summary>
     public event Action<PreviewEvent>? EventRaised;
 
+    /// <summary>
+    /// Deterministic mode: each <see cref="Restart"/> starts the random sequence (intervals, rndwave picks, volumes, pitches, random
+    /// positions) from this seed, so a run can be replayed exactly. It is this preview's generator, not the game's random stream.
+    /// </summary>
+    public int? Seed { get; set; }
+
     /// <summary><c>soundscape_fadetime</c> (default 3 seconds).</summary>
     public double FadeTime { get; set; } = 3.0;
 
@@ -168,6 +177,57 @@ public sealed class PreviewEngine : IDisposable
     private double ConvarFadeRate(EngineProfile profile) => FadeTime > 0 ? 1 / FadeTime : profile.CurvedFade ? 1 / 3.0 : 1;
 
     public PreviewControls Controls => Volatile.Read(ref _controls);
+
+    /// <summary>
+    /// Client class of the local player: ambient sounds come from it (<c>EmitAmbientSound</c> uses SOUND_FROM_LOCAL_PLAYER), and
+    /// <c>soundmixers.txt</c> rules can match on it. Positioned soundscape sounds come from the world (<c>CWorld</c>).
+    /// </summary>
+    public string PlayerClassName { get; set; } = "CBasePlayer";
+
+    /// <summary>The player's client class for a game folder (TF2 and HL2 from the 2018 source; Garry's Mod's name is the one its client.dll contains).</summary>
+    public static string PlayerClassForGame(string? folder) => folder?.ToLowerInvariant() switch
+    {
+        "tf" => "CTFPlayer",
+        "hl2" or "episodic" or "ep2" or "lostcoast" => "CHL2_Player",
+        "hl2mp" => "CHL2MP_Player",
+        "garrysmod" => "CGMOD_Player",
+        "cstrike" => "CCSPlayer",
+        "dod" => "CDODPlayer",
+        _ => "CBasePlayer",
+    };
+
+    /// <summary>The game's <c>scripts/soundmixers.txt</c>, or null when it has none (every sound then plays at mixer volume 1).</summary>
+    /// <summary>
+    /// A file auditioned next to the preview (Asset Browser): it joins the mix groups and feeds the duckers like any game sound,
+    /// so e.g. a weapon sound ducks the ambience. Treated as a world sound on CHAN_STATIC at 75 dB — the channel and level a
+    /// real emitter would use are not known for a bare file. Pass null to clear.
+    /// </summary>
+    public void SetExternalSound(Voice? voice, string? wave) => _commands.Enqueue(() =>
+    {
+        _external = voice;
+        _externalWave = voice is null ? null : wave;
+        _externalGroups = _externalWave is null ? Array.Empty<int>() : MixGroupsFor(_externalWave, false, SoundLevels.Norm);
+    });
+
+    private Voice? _external;
+    private string? _externalWave;
+    private int[] _externalGroups = Array.Empty<int>();
+
+    public void SetSoundMixers(SoundMixerFile? file) => _commands.Enqueue(() =>
+    {
+        _soundMixers = file is null ? null : new SoundMixerState(file);
+        _mixerName = null;
+        _externalGroups = _externalWave is null ? Array.Empty<int>() : MixGroupsFor(_externalWave, false, SoundLevels.Norm);
+        foreach (var slot in _loops)
+        {
+            slot.MixGroups = MixGroupsFor(slot.Wave, slot.IsAmbient, slot.SoundLevel);
+        }
+
+        foreach (var shot in _oneShots)
+        {
+            shot.MixGroups = MixGroupsFor(shot.Wave, shot.IsAmbient, shot.SoundLevel);
+        }
+    });
 
     /// <summary>Simulated game time in seconds.</summary>
     public double Time
@@ -199,6 +259,11 @@ public sealed class PreviewEngine : IDisposable
     public void Restart(PreviewProgram program, ListenerSetup listener) => _commands.Enqueue(() =>
     {
         StopNow();
+        if (Seed is int seed)
+        {
+            _random = new Random(seed);
+        }
+
         StartNewSoundscape(program, listener);
         foreach (var slot in _loops)
         {
@@ -240,7 +305,7 @@ public sealed class PreviewEngine : IDisposable
                 shot.BaseDspMix = WetShare(shot.MixParams, shot.SoundLevel, shot.IsAmbient, shot.Position, shot.Wave);
             }
 
-            ApplyGains();
+            ApplyGains(0); // re-placed sounds keep their obscured gain until the next frame fades it
         });
         return true;
     }
@@ -344,7 +409,7 @@ public sealed class PreviewEngine : IDisposable
                 {
                     sounds.Add(new ActiveSound(v.Id, slot.Origin, slot.Wave, true, slot.AppliedVolume, slot.VolumeTarget, slot.Pitch,
                         slot.IsAmbient ? 0 : slot.SoundLevel, slot.PositionIndex, slot.IsAmbient, v.PositionSeconds, v.Clip.Duration,
-                        v.Loops, v.Peak, controls.Factor(slot.Origin) > 0, Distance(slot.IsAmbient, slot.Position), DistanceGain(slot.SoundLevel, slot.IsAmbient, slot.Position), v.DspMix, slot.WorldPoint));
+                        v.Loops, v.Peak, controls.Factor(slot.Origin) > 0, Distance(slot.IsAmbient, slot.Position), DistanceGain(slot.SoundLevel, slot.IsAmbient, slot.Position), v.DspMix, slot.WorldPoint, slot.MixGroup, slot.MixVolume));
                 }
             }
 
@@ -355,7 +420,7 @@ public sealed class PreviewEngine : IDisposable
                     var v = shot.Voice;
                     sounds.Add(new ActiveSound(v.Id, shot.Origin, shot.Wave, false, shot.Volume, shot.Volume, shot.Pitch,
                         shot.IsAmbient ? 0 : shot.SoundLevel, shot.PositionIndex, shot.IsAmbient, v.PositionSeconds, v.Clip.Duration,
-                        v.Loops, v.Peak, controls.Factor(shot.Origin) > 0, Distance(shot.IsAmbient, shot.Position), DistanceGain(shot.SoundLevel, shot.IsAmbient, shot.Position), v.DspMix, shot.WorldPoint));
+                        v.Loops, v.Peak, controls.Factor(shot.Origin) > 0, Distance(shot.IsAmbient, shot.Position), DistanceGain(shot.SoundLevel, shot.IsAmbient, shot.Position), v.DspMix, shot.WorldPoint, shot.MixGroup, shot.MixVolume));
                 }
             }
 
@@ -393,10 +458,12 @@ public sealed class PreviewEngine : IDisposable
                 command();
             }
 
+            UpdateSoundMixer();
+
             // C_SoundscapeSystem::Update
             UpdateLoopingSounds(frameTime);
             UpdateRandomSounds(_time);
-            ApplyGains();
+            ApplyGains(frameTime);
             _oneShots.RemoveAll(s => s.Voice.Finished);
             _time += frameTime;
         }
@@ -563,6 +630,36 @@ public sealed class PreviewEngine : IDisposable
     private DspState _dsp = DspState.Default;
 
     /// <summary>Writes the console variables the soundscape set to the mixer's DSP stage.</summary>
+    private MapAcoustics? _acoustics;
+
+    /// <summary>The map the listener stands in: occlusion, <c>dsp_spatial</c> wall distances and the <c>dsp 1</c> room detector trace it.</summary>
+    public MapAcoustics? Map => _acoustics;
+
+    /// <summary>Loads (or clears with null) the map whose geometry the preview traces against.</summary>
+    public void SetMap(MapAcoustics? map) => _commands.Enqueue(() =>
+    {
+        if (_acoustics is not null)
+        {
+            _acoustics.RoomChanged -= OnRoomChanged;
+        }
+
+        _acoustics = map;
+        if (map is not null)
+        {
+            map.RoomChanged += OnRoomChanged;
+        }
+
+        foreach (var slot in _loops)
+        {
+            slot.Obscure = new ObscureState();
+        }
+
+        Raise(PreviewEventKind.DspChanged, map is null ? "Map unloaded: no occlusion, wall delays or automatic room." : $"Map {map.Name} loaded: {map.Map.BrushCount} brushes traced for occlusion, dsp_spatial and dsp 1.");
+    });
+
+    private void OnRoomChanged(int preset, string room) =>
+        Raise(PreviewEventKind.DspChanged, $"dsp 1 (automatic): measured {room}; built preset {preset}.");
+
     private void PushDsp()
     {
         if (_mixer.Dsp is { } bus)
@@ -657,26 +754,26 @@ public sealed class PreviewEngine : IDisposable
 
         if (radius > 0)
         {
-            Raise(PreviewEventKind.NotSimulated, $"radius {EngineNumbers.Format(radius)}: Garry's Mod then sets the soundlevel to 0 and scales the volume by distance itself; that curve is not simulated, the loop plays with soundlevel 0.", origin, wave);
+            // Garry's Mod client.dll: soundlevel 0 (no engine attenuation or panning); UpdateLoopingSounds then sets the volume from the distance.
             soundLevel = 0;
         }
 
         if (randomPosition)
         {
             // GenerateRandomSoundPosition, once for the loop.
-            AddLoopingSound(wave, false, volume, soundLevel, pitch, RandomSoundPosition(), -1, origin, p.FadeRate, null);
+            AddLoopingSound(wave, false, volume, soundLevel, pitch, RandomSoundPosition(), -1, origin, p.FadeRate, null, radius);
             return;
         }
 
         if (point is { } at)
         {
-            AddLoopingSound(wave, false, volume, soundLevel, pitch, _listener.Place(at), -1, origin, p.FadeRate, at);
+            AddLoopingSound(wave, false, volume, soundLevel, pitch, _listener.Place(at), -1, origin, p.FadeRate, at, radius);
             return;
         }
 
         if (positionIndex < 0)
         {
-            AddLoopingSound(wave, true, volume, SoundLevels.Norm, pitch, default, -1, origin, p.FadeRate, null);
+            AddLoopingSound(wave, true, volume, SoundLevels.Norm, pitch, default, -1, origin, p.FadeRate, null, radius);
             return;
         }
 
@@ -686,7 +783,7 @@ public sealed class PreviewEngine : IDisposable
             return;
         }
 
-        AddLoopingSound(wave, false, volume, soundLevel, pitch, _listener.Slots[positionIndex], positionIndex, origin, p.FadeRate, null);
+        AddLoopingSound(wave, false, volume, soundLevel, pitch, _listener.Slots[positionIndex], positionIndex, origin, p.FadeRate, null, radius);
     }
 
     /// <summary>Garry's Mod reads <c>origin</c> like this: split at commas (strtok, so empty parts are skipped), up to three atof values, the rest 0.</summary>
@@ -885,7 +982,7 @@ public sealed class PreviewEngine : IDisposable
     // ---- Looping sounds -------------------------------------------------------------------------------------
 
     private void AddLoopingSound(string wave, bool isAmbient, double volume, int soundLevel, int pitch, PositionSlot position, int positionIndex, SoundOrigin origin,
-        double fadeRate, Vector3? worldPoint)
+        double fadeRate, Vector3? worldPoint, double radius = 0)
     {
         LoopSlot? slot = null;
         bool forceUpdate = false;
@@ -933,6 +1030,7 @@ public sealed class PreviewEngine : IDisposable
         slot.SoundLevel = soundLevel;
         slot.Origin = origin;
         slot.WorldPoint = worldPoint;
+        slot.Radius = radius;
         slot.BeginFade(fadeRate, _profile.CurvedFade);
 
         if (!reused)
@@ -958,15 +1056,25 @@ public sealed class PreviewEngine : IDisposable
     private static bool SamePlace(PositionSlot a, PositionSlot b) =>
         Math.Abs(a.Distance - b.Distance) < 0.1 && Math.Abs(a.Azimuth - b.Azimuth) < 0.01;
 
-    private static string Describe(LoopSlot s) => s.IsAmbient
+    private static string Describe(LoopSlot s) => (s.IsAmbient
         ? $"playlooping {s.Wave}: volume {s.VolumeTarget:0.###}, pitch {s.Pitch}, ambient (everywhere)."
-        : $"playlooping {s.Wave}: volume {s.VolumeTarget:0.###}, pitch {s.Pitch}, soundlevel {s.SoundLevel} dB at position {s.PositionIndex}.";
+        : $"playlooping {s.Wave}: volume {s.VolumeTarget:0.###}, pitch {s.Pitch}, soundlevel {s.SoundLevel} dB at position {s.PositionIndex}.")
+        + (s.Radius > 0
+            ? $" radius {EngineNumbers.Format(s.Radius)}: the volume follows the distance instead (1 within the radius, 1/(1 + 0.5·(d − r)/r) beyond, easing to 0.01 past 100× the radius)."
+            : string.Empty);
 
     private void UpdateLoopingSounds(double frameTime)
     {
         for (int i = _loops.Count - 1; i >= 0; i--)
         {
             var slot = _loops[i];
+            if (slot.Radius > 0)
+            {
+                UpdateRadiusVolume(slot, frameTime);
+                UpdateLoopingSound(slot);
+                continue;
+            }
+
             if (slot.VolumeCurrent != slot.VolumeTarget)
             {
                 // Linear: frametime / soundscape_fadetime (or 1/fadetime for loops after a fadetime key).
@@ -983,6 +1091,27 @@ public sealed class PreviewEngine : IDisposable
                 }
             }
         }
+    }
+
+    /// <summary>
+    /// Garry's Mod's per-frame <c>radius</c> volume (client.dll x64, UpdateLoopingSounds at 0x1801fdc90): the distance from the
+    /// player to the loop — to the map origin for an ambient loop — sets the volume at once, 1 within the radius and
+    /// 1/(1 + 0.5·(d − r)/r) beyond it; past 100 × r it eases towards 0.01 at 1/s instead. The loop's volume key is overwritten.
+    /// </summary>
+    public static double RadiusVolume(double current, double distance, double radius, double frameTime)
+    {
+        if (distance > radius * 100)
+        {
+            return current + ((0.01 - current) * Math.Min(1, frameTime));
+        }
+
+        return distance < radius ? 1 : 1 / (((distance - radius) * 0.5 / radius) + 1);
+    }
+
+    private void UpdateRadiusVolume(LoopSlot slot, double frameTime)
+    {
+        double distance = slot.IsAmbient ? _listener.Place(Vector3.Zero).Distance : slot.Position.Distance;
+        slot.VolumeCurrent = slot.VolumeTarget = RadiusVolume(slot.VolumeCurrent, distance, slot.Radius, frameTime);
     }
 
     /// <summary>UpdateLoopingSound: send the new volume; the engine (re)starts the sound if it is not playing.</summary>
@@ -1116,7 +1245,61 @@ public sealed class PreviewEngine : IDisposable
         }
 
         slot.MixParams = _mixer.Dsp?.CurrentMix ?? DspMixParams.Default;
+        slot.MixGroups = MixGroupsFor(slot.Wave, slot.IsAmbient, slot.SoundLevel);
         slot.Voice = _mixer.Play(clip, 0, 0, slot.Pitch * Controls.PitchScale, slot);
+    }
+
+    // ---- Sound mixer (snd_dma.cpp MXR_*) --------------------------------------------------------------------
+
+    private SoundMixerState? _soundMixers;
+    private string? _mixerName;
+    private string? _mixerMissing;
+    private readonly List<(int[] Groups, double LastVolume)> _duckInput = new();
+
+    /// <summary>MIX_PaintChannels runs MXR_SetCurrentSoundMixer(snd_soundmixer) before every mix.</summary>
+    private void UpdateSoundMixer()
+    {
+        if (_soundMixers is not { } mixers)
+        {
+            return;
+        }
+
+        if (!mixers.SetCurrent(_dsp.SoundMixer))
+        {
+            if (_mixerMissing != _dsp.SoundMixer)
+            {
+                _mixerMissing = _dsp.SoundMixer;
+                Raise(PreviewEventKind.SoundMixerChanged, $"snd_soundmixer \"{_dsp.SoundMixer}\" is not in soundmixers.txt: the engine keeps " +
+                    (mixers.Current is { } kept ? $"\"{kept.Name}\"." : "no mixer (every group at 1)."));
+            }
+
+            return;
+        }
+
+        _mixerMissing = null;
+        if (mixers.Current is { } current && current.Name != _mixerName)
+        {
+            _mixerName = current.Name;
+            Raise(PreviewEventKind.SoundMixerChanged, $"Sound mixer \"{current.Name}\": {current.GroupVolumes.Count} mix group volume(s) set.");
+        }
+    }
+
+    /// <summary>MXR_GetMixGroupFromSoundsource, run when a channel starts: soundscape sounds are CHAN_STATIC, ambient ones come from the
+    /// local player with SNDLVL_NONE, positioned ones from the world with their own sound level.</summary>
+    private int[] MixGroupsFor(string wave, bool ambient, int soundLevel) =>
+        _soundMixers?.File.Groups(wave, ambient ? PlayerClassName : "CWorld", SoundMixerFile.ChanStatic, ambient ? 0 : soundLevel) ?? Array.Empty<int>();
+
+    private double MixVolume(int[] groups, out string? group)
+    {
+        group = null;
+        if (_soundMixers is not { } mixers)
+        {
+            return 1;
+        }
+
+        double volume = mixers.Volume(groups, out int used);
+        group = used >= 0 ? mixers.File.GroupName(used) : null;
+        return volume;
     }
 
     private void StopVoice(LoopSlot slot)
@@ -1216,6 +1399,7 @@ public sealed class PreviewEngine : IDisposable
 
         var shot = new OneShot(r.Origin, wave, volume, pitch, soundLevel, r.IsAmbient, position, r.IsRandomPosition ? -1 : r.PositionIndex) { WorldPoint = r.WorldPoint };
         shot.MixParams = _mixer.Dsp?.CurrentMix ?? DspMixParams.Default;
+        shot.MixGroups = MixGroupsFor(wave, r.IsAmbient, soundLevel);
         shot.Voice = _mixer.Play(clip, 0, 0, pitch * Controls.PitchScale, shot);
         (shot.BaseLeft, shot.BaseRight) = Gains(volume, soundLevel, r.IsAmbient, position, wave, clip);
         shot.BaseDspMix = WetShare(shot.MixParams, soundLevel, r.IsAmbient, position, wave);
@@ -1261,9 +1445,12 @@ public sealed class PreviewEngine : IDisposable
         return (float)DspBus.GetDspMix(mix, distance, level, dopplerWave: wave[..(wave.Length - SoundChars.Skip(wave).Length)].Contains('>'));
     }
 
-    private void ApplyGains()
+    private void ApplyGains(double frameTime)
     {
         var controls = Controls;
+        _duckInput.Clear();
+        _acoustics?.BeginFrame(_time, _listener, _mixer.Dsp);
+        SyncTimedPresets();
         foreach (var slot in _loops)
         {
             if (slot.Voice is not { Finished: false } v)
@@ -1271,21 +1458,87 @@ public sealed class PreviewEngine : IDisposable
                 continue;
             }
 
+            // SND_Spatialize: distance gain × the mix group volume of the current mixer (re-read every mix), then panning.
+            slot.MixVolume = MixVolume(slot.MixGroups, out string? group);
+            slot.MixGroup = group;
             var (l, r) = Gains(slot.AppliedVolume, slot.SoundLevel, slot.IsAmbient, slot.Position, slot.Wave, v.Clip);
-            float f = (float)controls.Factor(slot.Origin);
+            float f = (float)(controls.Factor(slot.Origin) * slot.MixVolume * Obscured(slot.Obscure, slot.SoundLevel, slot.IsAmbient, slot.Position, slot.Wave, v.Clip, true, frameTime));
             v.TargetLeft = l * f;
             v.TargetRight = r * f;
             v.DspMix = WetShare(slot.MixParams, slot.SoundLevel, slot.IsAmbient, slot.Position, slot.Wave);
+            v.DspFace = Facing(slot.IsAmbient, slot.Position, slot.Wave);
+            v.Directional = IsDirectional(slot.Wave);
             v.Pitch = slot.Pitch * controls.PitchScale;
+            _duckInput.Add((slot.MixGroups, DistanceGain(slot.SoundLevel, slot.IsAmbient, slot.Position) * slot.MixVolume * slot.AppliedVolume));
         }
 
         foreach (var shot in _oneShots)
         {
-            float f = (float)controls.Factor(shot.Origin);
+            shot.MixVolume = MixVolume(shot.MixGroups, out string? group);
+            shot.MixGroup = group;
+            float f = (float)(controls.Factor(shot.Origin) * shot.MixVolume * Obscured(shot.Obscure, shot.SoundLevel, shot.IsAmbient, shot.Position, shot.Wave, shot.Voice.Clip, false, frameTime));
             shot.Voice.TargetLeft = shot.BaseLeft * f;
             shot.Voice.TargetRight = shot.BaseRight * f;
             shot.Voice.DspMix = shot.BaseDspMix;
+            shot.Voice.DspFace = Facing(shot.IsAmbient, shot.Position, shot.Wave);
+            shot.Voice.Directional = IsDirectional(shot.Wave);
             shot.Voice.Pitch = shot.Pitch * controls.PitchScale;
+            if (!shot.Voice.Finished)
+            {
+                _duckInput.Add((shot.MixGroups, DistanceGain(shot.SoundLevel, shot.IsAmbient, shot.Position) * shot.MixVolume * shot.Volume));
+            }
+        }
+
+        if (_external is { Finished: false })
+        {
+            _duckInput.Add((_externalGroups, 1.0));
+        }
+
+        _acoustics?.EndFrame(_loops.Select(l => l.Obscure).Concat(_oneShots.Select(s => s.Obscure)));
+
+        // MXR_UpdateAllDuckerVolumes (10 Hz on the game clock); the preview has no voice chat, so global voice ducking never blocks it.
+        _soundMixers?.UpdateDucking(_time, _duckInput);
+    }
+
+    /// <summary>
+    /// <c>SND_GetGainObscured</c> (only with a map loaded): attenuated sounds that do not come from the player and are not omni
+    /// (<c>@</c>) lose −2.7 dB per hidden extent point. Streamed one-shots, re-traced by the engine, are traced once here.
+    /// </summary>
+    private double Obscured(ObscureState state, int soundLevel, bool ambient, PositionSlot position, string wave, AudioClip clip, bool looping, double frameTime)
+    {
+        if (_acoustics is null || ambient || !_listener.Spatialize || soundLevel <= 0 || EngineSpatializer.IsOmni(wave, clip.Channels == 2))
+        {
+            return 1;
+        }
+
+        return _acoustics.ObscuredGain(state, _listener.Origin, _listener.Unplace(position), EngineSpatializer.EffectiveLevel(soundLevel), looping, frameTime);
+    }
+
+    /// <summary>
+    /// <c>dspface</c> of a directional (<c>&lt;</c>) sound: 1 when its source faces the listener, −1 when it faces away. Soundscape
+    /// sounds come from the world entity, whose angles are 0, so the source faces +X.
+    /// </summary>
+    /// <summary>The wave's leading sound characters include <c>&lt;</c> (CHAR_DIRECTIONAL), whatever else they hold.</summary>
+    private static bool IsDirectional(string wave) => wave[..(wave.Length - SoundChars.Skip(wave).Length)].Contains('<');
+
+    private float Facing(bool ambient, PositionSlot position, string wave)
+    {
+        if (ambient || !_listener.Spatialize || !IsDirectional(wave))
+        {
+            return 1f;
+        }
+
+        var toListener = _listener.Origin - _listener.Unplace(position);
+        return toListener == Vector3.Zero ? 1f : Vector3.Normalize(toListener).X;
+    }
+
+    /// <summary><c>CheckNewDspPresets</c> may revert a timed (one-shot) preset: keep the soundscape's DSP state in step.</summary>
+    private void SyncTimedPresets()
+    {
+        if (_mixer.Dsp is { } bus && bus.Cvars is var (room, player) && (room != _dsp.Room || player != _dsp.Player))
+        {
+            Raise(PreviewEventKind.DspChanged, $"Timed DSP preset ended: dsp_room {_dsp.Room} → {room}, dsp_player {_dsp.Player} → {player} (CheckNewDspPresets).");
+            _dsp = _dsp with { Room = room, Player = player };
         }
     }
 
@@ -1311,6 +1564,15 @@ public sealed class PreviewEngine : IDisposable
 
         public int PositionIndex { get; set; } = -1;
 
+        /// <summary>Mix groups matched when the channel started (<c>ch-&gt;mixgroups</c>), and the last mixer gain and group used.</summary>
+        public int[] MixGroups { get; set; } = Array.Empty<int>();
+
+        public double MixVolume { get; set; } = 1;
+
+        public string? MixGroup { get; set; }
+
+        public ObscureState Obscure { get; set; } = new();
+
         public double VolumeCurrent { get; set; }
 
         public double VolumeTarget { get; set; }
@@ -1329,6 +1591,9 @@ public sealed class PreviewEngine : IDisposable
 
         /// <summary>A fixed point of the map (Garry's Mod origin), re-placed when the listener moves.</summary>
         public Vector3? WorldPoint { get; set; }
+
+        /// <summary>Garry's Mod <c>radius</c>: when above 0 the volume follows the distance (<see cref="RadiusVolume"/>).</summary>
+        public double Radius { get; set; }
 
         // Garry's Mod keeps each loop's own fade: start volume, progress 0..1, speed and curve.
         public double FadeStart { get; set; }
@@ -1398,7 +1663,15 @@ public sealed class PreviewEngine : IDisposable
 
         public DspMixParams MixParams { get; set; } = DspMixParams.Default;
 
+        public int[] MixGroups { get; set; } = Array.Empty<int>();
+
+        public double MixVolume { get; set; } = 1;
+
+        public string? MixGroup { get; set; }
+
         public float BaseDspMix { get; set; }
+
+        public ObscureState Obscure { get; } = new();
 
         public string Wave { get; }
 

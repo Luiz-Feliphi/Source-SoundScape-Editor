@@ -26,7 +26,27 @@ public sealed class DspPresetFile
 
     public IReadOnlyDictionary<int, DspPreset> Presets => _presets;
 
-    public DspPreset? Find(int id) => _presets.GetValueOrDefault(id);
+    public DspPreset? Find(int id)
+    {
+        lock (_presets)
+        {
+            return _presets.GetValueOrDefault(id);
+        }
+    }
+
+    /// <summary>Replaces a template in place, as the automatic room detector does with slots 60–99 (<c>g_psettemplates[ipreset]</c>).</summary>
+    public void Set(DspPreset preset)
+    {
+        lock (_presets)
+        {
+            if (!_presets.ContainsKey(preset.Id))
+            {
+                Count = Math.Max(Count, preset.Id + 1);
+            }
+
+            _presets[preset.Id] = preset;
+        }
+    }
 
     public static DspPresetFile Parse(string text)
     {

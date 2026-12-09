@@ -72,8 +72,8 @@ public sealed partial class PreviewViewModel : ObservableObject, IDisposable
 {
     public const string ModeDescription =
         "Local simulation of the engine's soundscape rules (C_SoundscapeSystem): timing, random choices, fades, volume, pitch, " +
-        "sound levels and 4-speaker panning as in the Source code. Room and player DSP are rendered from the game's dsp_presets.txt (see \"Game state\" for what is not ported); sound mixer groups are tracked but not applied. Not simulated: occlusion, Doppler, " +
-        "and the real entity positions of your map. This is not the game playing the sound.";
+        "sound levels and 4-speaker panning as in the Source code. Room and player DSP are rendered from the game's dsp_presets.txt (see \"Game state\" for what is not ported); sound mixer groups and their ducking are applied from the game's soundmixers.txt. Occlusion, dsp_spatial wall delays and the dsp 1 automatic room " +
+        "are traced only when a map (.bsp) is loaded with \"Map…\". Not simulated: Doppler and the real entity positions of your map. This is not the game playing the sound.";
 
     private readonly MainViewModel _main;
     private readonly AudioService _audio;
@@ -117,6 +117,34 @@ public sealed partial class PreviewViewModel : ObservableObject, IDisposable
 
     [ObservableProperty]
     private double _pitchScale = 1.0;
+
+    /// <summary>The listener is underwater: the game's dsp_water preset runs over the whole mix (before dsp_player).</summary>
+    [ObservableProperty]
+    private bool _underwater;
+
+    partial void OnUnderwaterChanged(bool value)
+    {
+        if (_main.Audio.Dsp is { } dsp)
+        {
+            dsp.Underwater = value;
+        }
+    }
+
+    /// <summary>The <c>dsp_facingaway</c> console variable (game default 0): the preset run on directional (<c>&lt;</c>) sounds that face away.</summary>
+    [ObservableProperty]
+    private int _facingAway;
+
+    partial void OnFacingAwayChanged(int value)
+    {
+        if (_main.Audio.Dsp is { } dsp)
+        {
+            dsp.FacingAwayPreset = value;
+        }
+    }
+
+    /// <summary>Optional whole number: with it, every Play repeats the same random choices (replayable runs).</summary>
+    [ObservableProperty]
+    private string _seed = string.Empty;
 
     [ObservableProperty]
     private bool _liveUpdate;
@@ -205,7 +233,125 @@ public sealed partial class PreviewViewModel : ObservableObject, IDisposable
 
     public string ProfileInfo => (ActiveProfile.Verified ? "verified · " : "not verified · ") + ActiveProfile.Name;
 
-    public bool ShowListenerOrigin => ActiveProfile.OriginKey || SelectedPreset.Id == SpatialPresetId;
+    public bool ShowListenerOrigin => ActiveProfile.OriginKey || SelectedPreset.Id == SpatialPresetId || HasMap;
+
+    private MapAcoustics? _map;
+
+    /// <summary>The loaded map's file name, or empty: with a map the preview traces occlusion, dsp_spatial walls and the dsp 1 room.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasMap), nameof(ShowListenerOrigin))]
+    private string _mapName = string.Empty;
+
+    public bool HasMap => MapName.Length > 0;
+
+    [RelayCommand]
+    private async Task LoadMapAsync()
+    {
+        string? maps = _main.Game.Active is { } g ? Path.Combine(g.ModDirectory, "maps") : null;
+        var files = await _main.Dialogs.OpenFilesAsync("Open a map (.bsp) for occlusion and room DSP", allowMultiple: false,
+            startingFolder: maps is not null && Directory.Exists(maps) ? maps : null);
+        if (files.Count == 0)
+        {
+            return;
+        }
+
+        Status = "Loading map " + Path.GetFileName(files[0]) + "…";
+        MapAcoustics map;
+        System.Numerics.Vector3? spawn;
+        try
+        {
+            (map, spawn) = await Task.Run(() => LoadMap(files[0]));
+        }
+        catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException)
+        {
+            Status = "Map not loaded.";
+            await _main.Dialogs.ShowMessageAsync("Map", $"Could not load {Path.GetFileName(files[0])}: {ex.Message}");
+            return;
+        }
+
+        _map = map;
+        _audio.Engine?.SetMap(map);
+        MapName = map.Name;
+        if (spawn is { } s)
+        {
+            // Eye height of a standing player (VEC_VIEW, 64 units above the origin of info_player_start).
+            ListenerX = s.X;
+            ListenerY = s.Y;
+            ListenerZ = s.Z + 64;
+        }
+
+        Status = $"Map {map.Name}: {map.Map.BrushCount} brushes" + (spawn is null ? " · set the listener position" : " · listener at the player start");
+    }
+
+    [RelayCommand]
+    private void UnloadMap()
+    {
+        _map = null;
+        _audio.Engine?.SetMap(null);
+        MapName = string.Empty;
+    }
+
+    /// <summary>Reads the BSP and resolves every material's audio reflectivity now, so the audio thread never touches the disk.</summary>
+    private (MapAcoustics Map, System.Numerics.Vector3? Spawn) LoadMap(string path)
+    {
+        var bsp = SoundscapeTool.SourceFs.Maps.BspMap.Load(path);
+        using var fs = _main.Game.Active is { } game ? SoundscapeTool.SourceFs.GameFileSystem.FromGameInfo(game.LoadGameInfo()) : null;
+        var texts = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
+        string? Read(string p)
+        {
+            if (!texts.TryGetValue(p, out var text))
+            {
+                if (bsp.ReadPacked(p) is { } packed)
+                {
+                    text = System.Text.Encoding.UTF8.GetString(packed);
+                }
+                else if (fs?.Find(p) is { } file)
+                {
+                    using var reader = new StreamReader(file.Open());
+                    text = reader.ReadToEnd();
+                }
+
+                texts[p] = text;
+            }
+
+            return text;
+        }
+
+        var surfaces = new SoundscapeTool.SourceFs.Maps.SurfaceAcoustics(Read, SoundscapeTool.SourceFs.Maps.SurfaceProperties.Load(Read));
+        foreach (var material in bsp.Materials)
+        {
+            surfaces.Reflectivity(material);
+        }
+
+        return (new MapAcoustics(bsp, Path.GetFileNameWithoutExtension(path), surfaces), SpawnPoint(bsp.Entities));
+    }
+
+    /// <summary>The origin of the first <c>info_player_start</c> (or other player spawn) in a BSP's entity lump, or null.</summary>
+    public static System.Numerics.Vector3? SpawnPoint(string entities)
+    {
+        System.Numerics.Vector3? fallback = null;
+        foreach (System.Text.RegularExpressions.Match block in System.Text.RegularExpressions.Regex.Matches(entities, @"\{[^{}]*\}"))
+        {
+            var cls = System.Text.RegularExpressions.Regex.Match(block.Value, "\"classname\"\\s+\"([^\"]*)\"").Groups[1].Value;
+            var origin = System.Text.RegularExpressions.Regex.Match(block.Value, "\"origin\"\\s+\"([^\"]*)\"").Groups[1].Value.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            if (origin.Length != 3 || !cls.StartsWith("info_player_", StringComparison.OrdinalIgnoreCase)
+                || !float.TryParse(origin[0], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float x)
+                || !float.TryParse(origin[1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float y)
+                || !float.TryParse(origin[2], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float z))
+            {
+                continue;
+            }
+
+            if (cls.Equals("info_player_start", StringComparison.OrdinalIgnoreCase))
+            {
+                return new(x, y, z);
+            }
+
+            fallback ??= new(x, y, z);
+        }
+
+        return fallback;
+    }
 
     /// <summary>The game or the choice changed: everything that depends on the profile follows.</summary>
     public void OnProfileChanged()
@@ -292,6 +438,38 @@ public sealed partial class PreviewViewModel : ObservableObject, IDisposable
     }
 
     partial void OnPitchScaleChanged(double value) => Engine()?.SetPitchScale(value);
+
+    // ---- Native engine preview: the running game plays the soundscape itself -------------------------------------
+
+    /// <summary>Asks a running Source game (a local map) to reload its soundscape scripts and play the selected soundscape.</summary>
+    [RelayCommand]
+    private void PlayInGame()
+    {
+        if (_main.SelectedSoundscape is not { } selected)
+        {
+            Status = "In game: select a soundscape first.";
+            return;
+        }
+
+        string note = _main.ActiveDocument?.Document.IsDirty == true ? " The file has unsaved changes: the game reads the saved file." : string.Empty;
+        SendToGame(GameConsole.PlayCommands(selected.Name), $"In game: asked to play \"{selected.Name}\".{note} The game must have the script in its scripts folder and manifest, and run a local map (sv_cheats).");
+    }
+
+    [RelayCommand]
+    private void StopInGame() => SendToGame(GameConsole.StopCommands, "In game: asked to stop the soundscape.");
+
+    private void SendToGame(string commands, string done)
+    {
+        var windows = GameConsole.FindWindows();
+        if (windows.Count == 0)
+        {
+            Status = "In game: no running Source game window was found (start the game and load a map).";
+            return;
+        }
+
+        var target = windows[0];
+        Status = GameConsole.Send(target, commands) ? $"{done} ({target.Title})" : $"In game: \"{target.Title}\" did not accept the commands.";
+    }
 
     partial void OnLiveUpdateChanged(bool value) => _main.Settings.LiveUpdate = value;
 
@@ -428,7 +606,19 @@ public sealed partial class PreviewViewModel : ObservableObject, IDisposable
         }
 
         engine.SetPitchScale(PitchScale);
+        if (_main.Audio.Dsp is { } bus)
+        {
+            bus.Underwater = Underwater;
+            bus.FacingAwayPreset = FacingAway;
+        }
+
+        engine.Seed = int.TryParse(Seed, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out int seed) ? seed : null;
         engine.Profile = ActiveProfile;
+        if (engine.Map != _map)
+        {
+            engine.SetMap(_map);
+        }
+
         if (fresh)
         {
             engine.Restart(program, listener);
@@ -642,7 +832,7 @@ public sealed class EventItem
         {
             PreviewEventKind.MissingFile or PreviewEventKind.UnknownSoundscape or PreviewEventKind.RecursionLimit or PreviewEventKind.EmitRejected => Palette.Error,
             PreviewEventKind.NotPlayed or PreviewEventKind.PositionUnavailable or PreviewEventKind.PitchZero or PreviewEventKind.NotSimulated => Palette.Warning,
-            PreviewEventKind.DspChanged => Palette.Nested,
+            PreviewEventKind.DspChanged or PreviewEventKind.SoundMixerChanged => Palette.Nested,
             PreviewEventKind.RandomPlayed => Palette.Random,
             PreviewEventKind.LoopStarted or PreviewEventKind.LoopReused or PreviewEventKind.LoopRestarted => Palette.Loop,
             _ => Palette.Muted,

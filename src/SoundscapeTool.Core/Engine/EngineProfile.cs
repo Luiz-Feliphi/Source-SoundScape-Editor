@@ -73,9 +73,9 @@ public sealed class EngineProfile
     public static readonly EngineProfile Source2013 = new(
         "source2013",
         "Source SDK 2013 (TF2, HL2, CS:S, DoD:S)",
-        "Key comparisons in Team Fortress 2's bin/x64/client.dll. Fades are linear (soundscape_fadetime).",
+        "Key comparisons in Team Fortress 2's bin/x64/client.dll (\"Soundmixer\" is compared at 0x180224809, in the same handler). Fades are linear (soundscape_fadetime).",
         verified: true,
-        new[] { Keys.Dsp, Keys.DspPlayer, Keys.DspVolume, Keys.PlayLooping, Keys.PlayRandom, Keys.PlaySoundscape },
+        new[] { Keys.Dsp, Keys.DspPlayer, Keys.SoundMixer, Keys.DspVolume, Keys.PlayLooping, Keys.PlayRandom, Keys.PlaySoundscape },
         new[] { Keys.Volume, Keys.Pitch, Keys.Wave, Keys.Position, Keys.Attenuation, Keys.SoundLevel, Keys.SuppressOnRestore },
         new[] { Keys.Volume, Keys.Pitch, Keys.Attenuation, Keys.SoundLevel, Keys.Time, Keys.RndWave, Keys.Position, Keys.SuppressOnRestore },
         new[] { Keys.Volume, Keys.Position, Keys.PositionOverride, Keys.AmbientPositionOverride, Keys.Name, Keys.SoundLevel });
@@ -86,7 +86,7 @@ public sealed class EngineProfile
         "Garry's Mod",
         "Key comparisons and fade code in Garry's Mod's bin/win64/client.dll.",
         verified: true,
-        new[] { Keys.Dsp, Keys.DspPlayer, Keys.FadeTime, Keys.DspVolume, Keys.PlayLooping, Keys.PlayRandom, Keys.PlaySoundscape },
+        new[] { Keys.Dsp, Keys.DspPlayer, Keys.FadeTime, Keys.SoundMixer, Keys.DspVolume, Keys.PlayLooping, Keys.PlayRandom, Keys.PlaySoundscape },
         new[] { Keys.Volume, Keys.Pitch, Keys.Wave, Keys.Origin, Keys.Position, Keys.Attenuation, Keys.SoundLevel, Keys.SuppressOnRestore, Keys.Radius },
         new[] { Keys.Volume, Keys.Pitch, Keys.Attenuation, Keys.SoundLevel, Keys.Time, Keys.RndWave, Keys.Position, Keys.Origin, Keys.SuppressOnRestore },
         new[] { Keys.Volume, Keys.Position, Keys.PositionOverride, Keys.AmbientPositionOverride, Keys.AmbientOriginOverride, Keys.Name, Keys.SoundLevel })
@@ -95,7 +95,7 @@ public sealed class EngineProfile
         LoopRandomPosition = true,
     };
 
-    /// <summary>The leaked engine source (nillerusr/source-engine, game/client/c_soundscape.cpp): adds soundmixer.</summary>
+    /// <summary>The leaked engine source (nillerusr/source-engine, game/client/c_soundscape.cpp), with the Valve wiki's fadetime.</summary>
     public static readonly EngineProfile EngineSource = new(
         "engine-source",
         "Engine source (c_soundscape.cpp, later branches)",

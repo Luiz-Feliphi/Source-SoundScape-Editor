@@ -65,7 +65,8 @@ public sealed class AudioService : IDisposable
             var bus = new DspBus(_output.Mixer.SampleRate);
             bus.SetLibrary(_dspPresets);
             _output.Mixer.Dsp = bus;
-            Engine = new PreviewEngine(_output.Mixer, Clips);
+            Engine = new PreviewEngine(_output.Mixer, Clips) { PlayerClassName = _playerClass };
+            Engine.SetSoundMixers(SoundMixers);
             Error = null;
             return true;
         }
@@ -87,6 +88,23 @@ public sealed class AudioService : IDisposable
     {
         _dspPresets = string.IsNullOrWhiteSpace(text) ? null : DspPresetFile.Parse(text);
         _output?.Mixer.Dsp?.SetLibrary(_dspPresets);
+    }
+
+    private string _playerClass = "CBasePlayer";
+
+    /// <summary>The active game's <c>scripts/soundmixers.txt</c>, or null when it has none (mix groups then play at 1).</summary>
+    public SoundMixerFile? SoundMixers { get; private set; }
+
+    /// <summary>Loads the mix groups and mixers of the active game, and the client class its local player has.</summary>
+    public void SetSoundMixers(string? text, string playerClass)
+    {
+        SoundMixers = string.IsNullOrWhiteSpace(text) ? null : SoundMixerFile.Parse(text);
+        _playerClass = playerClass;
+        if (Engine is { } engine)
+        {
+            engine.PlayerClassName = playerClass;
+            engine.SetSoundMixers(SoundMixers);
+        }
     }
 
     public void Resume()
@@ -111,6 +129,7 @@ public sealed class AudioService : IDisposable
         StopFile();
         var (l, r) = EngineSpatializer.Compute(1.0, 0, 0, 0, fromPlayer: true, omni: false);
         _fileVoice = _output!.Mixer.Play(result.Clip, l, r, 100, tag: "file");
+        Engine?.SetExternalSound(_fileVoice, wave);
         _output.Start();
         return result;
     }
@@ -136,6 +155,7 @@ public sealed class AudioService : IDisposable
         if (_fileVoice is not null && _output is not null)
         {
             _output.Mixer.Stop(_fileVoice);
+            Engine?.SetExternalSound(null, null);
         }
 
         _fileVoice = null;

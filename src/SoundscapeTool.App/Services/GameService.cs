@@ -234,7 +234,10 @@ public sealed class GameService
     }
 
     /// <summary>The active game's <c>scripts/dsp_presets.txt</c> (the room effect presets), or null when it has none.</summary>
-    public string? ReadDspPresets()
+    public string? ReadDspPresets() => ReadScript("scripts/dsp_presets.txt");
+
+    /// <summary>A text file of the active game through its search paths (folders and VPKs), or null when it has none.</summary>
+    public string? ReadScript(string path)
     {
         if (Active is null)
         {
@@ -244,7 +247,7 @@ public sealed class GameService
         try
         {
             using var fs = GameFileSystem.FromGameInfo(Active.LoadGameInfo());
-            return fs.Find("scripts/dsp_presets.txt") is { } file ? ReadText(file) : null;
+            return fs.Find(path) is { } file ? ReadText(file) : null;
         }
         catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException)
         {

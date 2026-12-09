@@ -110,7 +110,7 @@ Requires the .NET 8 SDK.
 dotnet build SoundscapeTool.sln
 dotnet test SoundscapeTool.sln
 dotnet run --project src/SoundscapeTool.App
-./build/publish.ps1 -Version 1.0.6     # portable zip (+ installer when Inno Setup 6 is installed) in artifacts/
+./build/publish.ps1 -Version 1.0.7     # portable zip (+ installer when Inno Setup 6 is installed) in artifacts/
 ```
 
 Set `SSTOOL_AUDIO_TESTS=1` to also run the test that plays through the real audio device. Set

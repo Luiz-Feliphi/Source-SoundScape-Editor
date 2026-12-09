@@ -111,6 +111,31 @@ public sealed class EngineProfileTests
     }
 
     [Fact]
+    public void Garrys_mod_radius_curve_matches_its_client_dll()
+    {
+        Assert.Equal(1, PreviewEngine.RadiusVolume(0.3, 50, 100, 0.01));
+        Assert.Equal(1 / 1.5, PreviewEngine.RadiusVolume(0.3, 200, 100, 0.01), 9);
+        Assert.Equal(1 / 50.5, PreviewEngine.RadiusVolume(0.3, 10000, 100, 0.01), 9);
+        Assert.Equal(0.5 + ((0.01 - 0.5) * 0.1), PreviewEngine.RadiusVolume(0.5, 10001, 100, 0.1), 9); // past 100 r: eases to 0.01
+    }
+
+    [Fact]
+    public void Garrys_mod_radius_replaces_the_loop_volume_by_the_distance()
+    {
+        string script = $"\"s\" {{ \"playlooping\" {{ \"volume\" \"0.2\" \"origin\" \"300,0,0\" \"radius\" \"100\" {Loop} }} }}";
+        var rig = new Rig(EngineProfile.GarrysMod);
+        rig.Play(script, "s", ListenerSetup.ConsoleCommand().At(Vector3.Zero, 0));
+        rig.Run(0.5);
+        var loop = Assert.Single(rig.Engine.Snapshot().Sounds);
+        Assert.Equal(0.5, loop.EngineVolume, 3); // 1 / (1 + 0.5 × (300 − 100) / 100)
+
+        var tf2 = new Rig(EngineProfile.Source2013);
+        tf2.Play(script.Replace("\"origin\" \"300,0,0\" ", string.Empty), "s", ListenerSetup.ConsoleCommand());
+        tf2.Run(4);
+        Assert.Equal(0.2, Assert.Single(tf2.Engine.Snapshot().Sounds).EngineVolume, 3); // TF2 does not read radius
+    }
+
+    [Fact]
     public void Garrys_mod_honours_position_random_on_loops_and_the_2013_code_reads_it_as_position_0()
     {
         string script = $"\"s\" {{ \"playlooping\" {{ \"volume\" \"1\" \"position\" \"random\" {Loop} }} }}";
@@ -126,18 +151,17 @@ public sealed class EngineProfileTests
     }
 
     [Fact]
-    public void Only_the_engine_source_profile_writes_snd_soundmixer()
+    public void Every_profile_writes_snd_soundmixer()
     {
+        // TF2 and Garry's Mod compare "Soundmixer" in the same key handler as dsp_player and playlooping (client.dll x64).
         string script = $"\"s\" {{ \"soundmixer\" \"Underwater_Mix\" \"playlooping\" {{ \"volume\" \"1\" {Loop} }} }}";
-        var source = new Rig(EngineProfile.EngineSource);
-        source.Play(script, "s");
-        source.Run(0.05);
-        Assert.Contains(source.Events, e => e.Message.Contains("Underwater_Mix"));
-
-        var tf2 = new Rig(EngineProfile.Source2013);
-        tf2.Play(script, "s");
-        tf2.Run(0.05);
-        Assert.DoesNotContain(tf2.Events, e => e.Message.Contains("soundmixer"));
+        foreach (var profile in EngineProfile.All)
+        {
+            var rig = new Rig(profile);
+            rig.Play(script, "s");
+            rig.Run(0.05);
+            Assert.Contains(rig.Events, e => e.Message.Contains("Underwater_Mix"));
+        }
     }
 
     [Fact]
@@ -166,7 +190,8 @@ public sealed class EngineProfileTests
     [Theory]
     [InlineData("source2013", "fadetime", true)]
     [InlineData("garrysmod", "fadetime", false)]
-    [InlineData("garrysmod", "soundmixer", true)]
+    [InlineData("garrysmod", "soundmixer", false)]
+    [InlineData("source2013", "soundmixer", false)]
     [InlineData("engine-source", "soundmixer", false)]
     public void The_validator_reports_soundscape_keys_the_chosen_engine_does_not_read(string profile, string key, bool reported)
     {

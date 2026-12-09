@@ -12,6 +12,10 @@ using SoundscapeTool.Core.Model;
 
 [assembly: AvaloniaTestApplication(typeof(SoundscapeTool.App.Tests.TestAppBuilder))]
 
+// One application for the whole run. Per-test isolation resets the dispatcher and the font manager between tests, and a
+// render queued by a window still open then fails ("fonts:SystemFonts" not found) inside whichever test happens to be ending.
+[assembly: AvaloniaTestIsolation(AvaloniaTestIsolationLevel.PerAssembly)]
+
 namespace SoundscapeTool.App.Tests;
 
 public static class TestAppBuilder

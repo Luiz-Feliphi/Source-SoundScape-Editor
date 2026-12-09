@@ -57,11 +57,11 @@ public sealed class RuleEditorTests
             Assert.Contains("1.0", vm.Editor.Fields.Single(f => f.Key == "fadetime").QuickValues!);
 
             vm.Preview.SelectedProfile = vm.Preview.Profiles.Single(p => p.Profile?.Id == "source2013");
-            Assert.Equal(new[] { "Identity", "DSP" }, vm.Editor!.Groups.Select(g => g.Title)); // TF2/CS:S: no fadetime, no soundmixer
+            Assert.Equal(new[] { "Identity", "DSP", "Sound mixer" }, vm.Editor!.Groups.Select(g => g.Title)); // TF2/CS:S: no fadetime
 
             vm.Preview.SelectedProfile = vm.Preview.Profiles.Single(p => p.Profile?.Id == "garrysmod");
             Assert.True(vm.Preview.ShowListenerOrigin);
-            Assert.Equal(new[] { "Identity", "Transitions", "DSP" }, vm.Editor!.Groups.Select(g => g.Title));
+            Assert.Equal(new[] { "Identity", "Transitions", "DSP", "Sound mixer" }, vm.Editor!.Groups.Select(g => g.Title));
             vm.SelectedRule = vm.Rules[0];
             Assert.Contains("origin", Keys(vm));
             Assert.Contains("radius", Keys(vm));

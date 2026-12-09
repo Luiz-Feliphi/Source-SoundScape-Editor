@@ -501,7 +501,7 @@ public sealed partial class EditorViewModel : ObservableObject
         e.Add(e.Scalar(Keys.DspVolume, "DSP volume", "Sets the dsp_volume convar while active.", v => v is null ? "Not set: dsp_volume is reverted to its default." : $"dsp_volume {EngineNumbers.Format(EngineNumbers.Atof(v))}"));
         if (e.Shows(KeyScope.Soundscape, Keys.SoundMixer))
         {
-            e.Add(e.Scalar(Keys.SoundMixer, "Sound mixer", "Name of a sound mixer from soundmixers.txt (sets snd_soundmixer). Read only by the engine-source code; TF2 and Garry's Mod ignore it. The mix itself is not simulated.",
+            e.Add(e.Scalar(Keys.SoundMixer, "Sound mixer", "Name of a sound mixer from the game's scripts/soundmixers.txt (sets snd_soundmixer). Its group volumes and ducking are applied in the preview; an unknown name keeps the previous mixer, as in the game.",
                 v => v is null ? "Not set: snd_soundmixer is reverted." : "snd_soundmixer " + v));
         }
         e.LoadUnknown(soundscape.UnknownEntries);
@@ -525,8 +525,8 @@ public sealed partial class EditorViewModel : ObservableObject
                 AddPositionalFields(e, rule, allowRandom: main.Preview.ActiveProfile.LoopRandomPosition);
                 if (e.Shows(KeyScope.Looping, Keys.Radius))
                 {
-                    e.Add(e.Scalar(Keys.Radius, "Radius (not simulated)", "Garry's Mod only: above 0 the soundlevel becomes 0 and the game scales the volume by distance itself. The preview plays it with soundlevel 0 but does not simulate that curve.",
-                        v => v is null ? "Not set." : EngineNumbers.Atof(v) > 0 ? $"Radius {EngineNumbers.Format(EngineNumbers.Atof(v))} units: soundlevel forced to 0." : "0 or less: no effect."));
+                    e.Add(e.Scalar(Keys.Radius, "Radius", "Garry's Mod only: above 0 the soundlevel becomes 0 and the volume follows the distance instead of the volume key: 1 within the radius, 1/(1 + 0.5·(d − r)/r) beyond, easing to 0.01 past 100× the radius.",
+                        v => v is null ? "Not set." : EngineNumbers.Atof(v) > 0 ? $"Radius {EngineNumbers.Format(EngineNumbers.Atof(v))} units: full volume within it, the volume key is ignored." : "0 or less: no effect."));
                 }
 
                 break;

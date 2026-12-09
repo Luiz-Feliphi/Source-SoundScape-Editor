@@ -4,11 +4,11 @@
   packs the portable zip and, when Inno Setup 6 is installed, the installer.
 
 .EXAMPLE
-  ./build/publish.ps1 -Version 1.0.6
+  ./build/publish.ps1 -Version 1.0.7
   ./build/publish.ps1 -SkipTests -Runtime win-arm64
 #>
 param(
-    [string]$Version = "1.0.6",
+    [string]$Version = "1.0.7",
     [string]$Runtime = "win-x64",
     [switch]$SkipTests
 )

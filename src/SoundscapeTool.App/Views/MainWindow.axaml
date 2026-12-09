@@ -870,6 +870,23 @@
                   <Slider Value="{Binding MasterVolume}" Minimum="0" Maximum="1" Width="90" VerticalAlignment="Center" ToolTip.Tip="Master volume of the preview" />
                   <TextBlock Text="Pitch" Classes="muted" VerticalAlignment="Center" Margin="10,0,4,0" />
                   <Slider Value="{Binding PitchScale}" Minimum="0.5" Maximum="2" Width="80" VerticalAlignment="Center" ToolTip.Tip="Preview-only pitch scale on top of the engine's pitch" />
+                  <Button Classes="tool" Content="▶ In game" Command="{Binding PlayInGameCommand}" Margin="10,0,0,0" AutomationProperties.Name="Play in game"
+                          ToolTip.Tip="Native engine preview: sends 'sv_cheats 1; soundscape_flush; playsoundscape' to a running Source game (like Hammer does). The game plays the saved script itself, on a local map. Not the local simulation." />
+                  <Button Classes="tool" Content="■" Command="{Binding StopInGameCommand}" Margin="2,0,0,0" AutomationProperties.Name="Stop in game"
+                          ToolTip.Tip="Sends 'stopsoundscape' to the running game" />
+                  <CheckBox Content="Underwater" IsChecked="{Binding Underwater}" Margin="10,0,0,0"
+                            ToolTip.Tip="Listener underwater: the game's dsp_water preset (14) runs over the whole mix before dsp_player, as in MIX_PaintChannels" />
+                  <TextBlock Text="dsp_facingaway" Classes="muted" VerticalAlignment="Center" Margin="10,0,4,0" />
+                  <NumericUpDown Value="{Binding FacingAway}" Minimum="0" Maximum="200" Increment="1" FormatString="0" Width="52" ShowButtonSpinner="False" AutomationProperties.Name="dsp_facingaway"
+                                 c:NewBadge.Feature="1.0.7/facing-away"
+                                 ToolTip.Tip="The game's dsp_facingaway console variable (default 0 = off). When set, directional sounds (wave prefixed with &lt;) facing away from the listener go through that dsp_presets.txt preset. Soundscape sounds come from the world, whose forward is +X. Stereo &lt; waves always crossfade left (front) and right (rear) by facing, as in the engine." />
+                  <Button Classes="tool" Content="Map…" Command="{Binding LoadMapCommand}" Margin="10,0,0,0" AutomationProperties.Name="Load map" c:NewBadge.Feature="1.0.7/map-acoustics"
+                          ToolTip.Tip="Load the map (.bsp) the listener stands in. Its brushes are traced as the engine does: occlusion of positioned sounds (−2.7 dB per hidden point), dsp_spatial wall delays and the dsp 1 automatic room. The listener moves to info_player_start; change X/Y/Z to walk it." />
+                  <TextBlock Text="{Binding MapName}" IsVisible="{Binding HasMap}" Classes="muted" VerticalAlignment="Center" Margin="4,0,0,0" />
+                  <Button Classes="tool" Content="✕" Command="{Binding UnloadMapCommand}" IsVisible="{Binding HasMap}" Margin="2,0,0,0" AutomationProperties.Name="Unload map"
+                          ToolTip.Tip="Unload the map: no occlusion, wall delays or automatic room" />
+                  <TextBox Text="{Binding Seed}" Watermark="Seed" Width="64" Margin="10,0,0,0" VerticalAlignment="Center" AutomationProperties.Name="Random seed"
+                           ToolTip.Tip="Optional number. With a seed every Play repeats the same random choices (times, rndwave picks, volumes, pitches, positions) so a run can be replayed. It seeds this preview's generator, not the game's." />
                   <CheckBox Content="Live" IsChecked="{Binding LiveUpdate}" Margin="10,0,0,0" ToolTip.Tip="Apply edits to the preview while it plays" />
                   <CheckBox Content="Follow" IsChecked="{Binding FollowSelection}" Margin="6,0,0,0" ToolTip.Tip="Switch the preview when another soundscape is selected (like walking into another env_soundscape)" />
                   <Button Classes="tool" Content="Reset" Command="{Binding ResetControlsCommand}" ToolTip.Tip="Clear mute, solo, gain, variants and pitch scale" Margin="6,0,0,0" />
