@@ -15,6 +15,7 @@ coverage/
 *.coveragexml
 coverage*.json
 coverage*.xml
+graphify-out
 
 # IDEs and editors
 .vs/
