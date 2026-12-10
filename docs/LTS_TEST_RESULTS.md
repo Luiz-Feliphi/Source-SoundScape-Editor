@@ -87,6 +87,7 @@ redistributed.
 | TEST-REL-06 | Open and close 10 times in a row | All clean | 10 / 10: window in 2.3–2.6 s, responding, exit 0, no stray process | PASS |
 | TEST-REL-08 | 1.0.8 installer (Inno Setup 6.7.3), built by `publish.ps1` from commit `08985df`: silent per-user install, start, uninstall | Installs, starts with a file argument, uninstalls cleanly | Install exit 0; uninstall entry, `.ssp` association and Start Menu shortcut created; started with `soundscapes_coast.txt` in 5.9 s and responded; no module loaded from `Program Files\dotnet` (self-contained); exit 0; uninstall exit 0 removed the folder, the uninstall entry, the ProgID and the shortcut. An empty `.ssp` key stayed (LTS-17) | PASS with LTS-17 |
 | TEST-REL-09 | 1.0.9 installer: install, then uninstall | No registry residue | Install exit 0, version 1.0.9; uninstall exit 0; `.ssp` key, ProgID and app folder gone | PASS |
+| TEST-REL-10 | Final 1.0.9 build: `publish.ps1 -Version 1.0.9` on a clean tree at `c4dc6c7`, then install, start, uninstall | Tests pass in the script; installs, starts, uninstalls with nothing left | 713 + 105 passed; ProductVersion `1.0.9+c4dc6c7…`; install exit 0; window in 2.9 s, responding, exit 0; uninstall exit 0, no `.ssp` key, no app folder | PASS |
 | TEST-REL-07 | Machine-specific paths in `src/` | None | No user, OneDrive or development paths; the Steam root is found at run time | PASS |
 
 ## 4. NOT VERIFIED

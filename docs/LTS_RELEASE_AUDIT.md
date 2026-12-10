@@ -11,7 +11,7 @@ developer's machine. No human tester took part. Everything a person must check b
 |---|---|
 | Version | 1.0.9 (1.0.8 for the first audit pass, 1.0.9 for the follow-up fixes LTS-15 to LTS-17; the four version files agree) |
 | Branch | `refactorAPP` |
-| Base commit | `08985df` (v1.0.8, the first audit pass). The follow-up fixes (1.0.9) are not committed yet. |
+| Commit | `c4dc6c7` (v1.0.9). The shipped build was made from it on a clean tree: ProductVersion `1.0.9+c4dc6c7…` |
 | Runtime | .NET 10 (`net10.0`), raised from `net8.0` by this audit. Self-contained, single-file, win-x64. |
 | SDK used | 10.0.404 |
 | UI | Avalonia 11.3.23, Fluent theme, AvaloniaEdit 11.4.1, Avalonia.Svg.Skia 11.3.0, CommunityToolkit.Mvvm 8.4.0 |
@@ -162,11 +162,10 @@ including preview (LTS-07).
 
 ### Why not "APPROVED — LTS READY"
 
-1. **The 1.0.9 build is not from a commit yet.** Commit, then run `./build/publish.ps1 -Version 1.0.9`, which refuses a dirty tree.
-2. **No hands-on human pass over every control.** The user found a layout defect (LTS-18) the automated tests missed, which
+1. **No hands-on human pass over every control.** The user found a layout defect (LTS-18) the automated tests missed, which
    shows this gap is real.
-3. **No clean 2-hour run of the app**, and **no clean-machine install**.
-4. **The local preview was never compared with the game by ear.**
+2. **No clean 2-hour run of the app**, and **no clean-machine install**.
+3. **The local preview was never compared with the game by ear.**
 
 ### Why not "REJECTED"
 
@@ -176,6 +175,5 @@ including preview (LTS-07).
 
 ### To reach "APPROVED — LTS READY"
 
-1. Commit, then build with `./build/publish.ps1 -Version 1.0.9` on the clean tree.
-2. A person goes through the checklist in [LTS_TEST_RESULTS.md](LTS_TEST_RESULTS.md) §4, then leaves the app playing for 2 hours untouched.
-3. Optional before claiming "sounds like the game": record one soundscape in game and in the preview, and compare.
+1. A person goes through the checklist in [LTS_TEST_RESULTS.md](LTS_TEST_RESULTS.md) §4, then leaves the app playing for 2 hours untouched.
+2. Optional before claiming "sounds like the game": record one soundscape in game and in the preview, and compare.
