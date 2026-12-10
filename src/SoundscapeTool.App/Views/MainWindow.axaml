@@ -821,14 +821,26 @@
                   </ListBox.Styles>
                   <ListBox.ItemTemplate>
                     <DataTemplate x:DataType="vm:RuleViewModel">
-                      <Border Background="{StaticResource PanelRaisedBrush}" CornerRadius="5" BorderBrush="{StaticResource BorderBrushSoft}" BorderThickness="1">
-                        <Grid ColumnDefinitions="4,Auto,*,Auto">
-                          <Border Grid.Column="0" Background="{Binding KindBrush}" CornerRadius="5,0,0,5" />
-                          <StackPanel Grid.Column="1" Margin="10,6,8,6" Width="64" VerticalAlignment="Center">
+                      <Border Background="{StaticResource PanelRaisedBrush}" CornerRadius="5" BorderBrush="{StaticResource BorderBrushSoft}" BorderThickness="1"
+                              Container.Name="RuleCard" Container.Sizing="Width">
+                        <Border.Styles>
+                          <!-- Too narrow for title and preview controls side by side: the controls go to a second line. -->
+                          <ContainerQuery Name="RuleCard" Query="max-width:600">
+                            <Style Selector="StackPanel.ruleControls">
+                              <Setter Property="Grid.Row" Value="1" />
+                              <Setter Property="Grid.Column" Value="2" />
+                              <Setter Property="Margin" Value="0,0,8,6" />
+                              <Setter Property="HorizontalAlignment" Value="Left" />
+                            </Style>
+                          </ContainerQuery>
+                        </Border.Styles>
+                        <Grid ColumnDefinitions="4,Auto,*,Auto" RowDefinitions="Auto,Auto">
+                          <Border Grid.Column="0" Grid.RowSpan="2" Background="{Binding KindBrush}" CornerRadius="5,0,0,5" />
+                          <StackPanel Grid.Column="1" Grid.RowSpan="2" Margin="10,6,8,6" Width="64" VerticalAlignment="Center">
                             <TextBlock Text="{Binding Kind}" FontSize="10.5" FontWeight="Bold" Foreground="{Binding KindBrush}" />
                             <ProgressBar Value="{Binding Level}" Maximum="1" Height="4" MinWidth="0" Margin="0,4,0,0" Foreground="{Binding KindBrush}" IsVisible="{Binding IsActive}" />
                           </StackPanel>
-                          <StackPanel Grid.Column="2" Margin="0,6" VerticalAlignment="Center">
+                          <StackPanel Grid.Column="2" Margin="0,6" VerticalAlignment="Center" ClipToBounds="True">
                             <StackPanel Orientation="Horizontal" Spacing="8">
                               <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
                               <TextBlock Text="{Binding WaveCountText}" Classes="muted" FontSize="11" VerticalAlignment="Center" IsVisible="{Binding IsRandom}" />
@@ -837,7 +849,7 @@
                             </StackPanel>
                             <TextBlock Text="{Binding Summary}" Classes="muted" FontSize="11.5" TextTrimming="CharacterEllipsis" />
                           </StackPanel>
-                          <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="4" Margin="6,0,8,0" VerticalAlignment="Center">
+                          <StackPanel Grid.Column="3" Classes="ruleControls" Orientation="Horizontal" Spacing="4" Margin="6,0,8,0" VerticalAlignment="Center">
                             <ComboBox ItemsSource="{Binding Variants}" SelectedIndex="{Binding SelectedVariant}" IsVisible="{Binding IsRandom}" Width="150" FontSize="11.5"
                                       ToolTip.Tip="Preview only: always play one wave of rndwave instead of a random one" />
                             <Button Classes="tool" Content="Fire" FontSize="11" IsVisible="{Binding IsRandom}" ToolTip.Tip="Play the next shot now (preview)"
@@ -903,7 +915,7 @@
                   <CheckBox Content="Underwater" IsChecked="{Binding Underwater}" Margin="10,0,0,0"
                             ToolTip.Tip="Listener underwater: the dsp_water preset runs over the whole mix before dsp_player, as in MIX_PaintChannels. With a map loaded this follows the listener: it turns on when X/Y/Z is inside the map's water, as AudioStateIsUnderwater does in the game." />
                   <NumericUpDown Value="{Binding WaterPreset}" Minimum="0" Maximum="200" Increment="1" FormatString="0" Width="44" ShowButtonSpinner="False" Margin="2,0,0,0"
-                                 AutomationProperties.Name="dsp_water" c:NewBadge.Feature="1.0.9/underwater"
+                                 AutomationProperties.Name="dsp_water" c:NewBadge.Feature="1.1.0/underwater"
                                  ToolTip.Tip="The game's dsp_water console variable: the dsp_presets.txt preset heard underwater (default 14, Water 1)." />
                   <TextBlock Text="dsp_facingaway" Classes="muted" VerticalAlignment="Center" Margin="10,0,4,0" />
                   <NumericUpDown Value="{Binding FacingAway}" Minimum="0" Maximum="200" Increment="1" FormatString="0" Width="52" ShowButtonSpinner="False" AutomationProperties.Name="dsp_facingaway"

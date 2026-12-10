@@ -1,4 +1,4 @@
-# Soundscape Tool 1.0.9 — release notes (LTS candidate)
+# Soundscape Tool 1.1.0 — release notes (LTS candidate)
 
 Status: **release candidate** (see [LTS_RELEASE_AUDIT.md](LTS_RELEASE_AUDIT.md)).
 
@@ -8,6 +8,14 @@ Status: **release candidate** (see [LTS_RELEASE_AUDIT.md](LTS_RELEASE_AUDIT.md))
   and the `dsp 1` automatic room against the map's brushes, and the listener starts at `info_player_start`.
 - **dsp_facingaway** setting. Stereo `<` waves crossfade between their front and rear takes, as the engine does.
 - Sound mixers (`soundmixers.txt`), every DSP processor of the engine, a seed for replayable previews, and "▶ In game".
+
+## Changes in 1.1.0
+
+1.1.0 starts the 1.1 line: it gathers the 1.0.9 features (map-driven listener and underwater, working "▶ In game") with these fixes.
+
+### Fixed
+- In a narrow editor column, a rule card no longer draws its title under the preview controls: they move to a second line.
+- The "NEW" tags on recent features are fully visible again (they were clipped to a thin red line).
 
 ## Changes in 1.0.9
 
@@ -61,9 +69,9 @@ Status: **release candidate** (see [LTS_RELEASE_AUDIT.md](LTS_RELEASE_AUDIT.md))
 
 ## Installation
 
-- **Portable:** unzip `SoundscapeTool-1.0.9-win-x64-portable.zip` anywhere and run `SoundscapeTool.exe`. Settings stay in `data\`
+- **Portable:** unzip `SoundscapeTool-1.1.0-win-x64-portable.zip` anywhere and run `SoundscapeTool.exe`. Settings stay in `data\`
   next to it. Delete `portable.txt` to keep them in `%APPDATA%\SoundscapeTool` instead.
-- **Installer:** `SoundscapeTool-1.0.9-setup.exe`. Per-user install, no administrator rights; it registers `.ssp` files and a Start Menu shortcut. Tested: silent install, start, silent uninstall with nothing left behind.
+- **Installer:** `SoundscapeTool-1.1.0-setup.exe`. Per-user install, no administrator rights; it registers `.ssp` files and a Start Menu shortcut. Tested: silent install, start, silent uninstall with nothing left behind.
 - **Update from 1.0.x:** Help › Check for updates, or replace the files. `portable.txt` and `data\` are kept.
 
 ## Known limitations

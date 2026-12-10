@@ -69,6 +69,8 @@ public sealed class UpdateAndNewBadgeTests
             Assert.True(NewBadge.IsShown(fresh));
             Assert.False(NewBadge.IsShown(old));
             Assert.NotNull(AdornerLayer.GetAdornerLayer(fresh));
+            // The tag hangs over the control's corner; clipping it to the control left only a red sliver.
+            Assert.False(AdornerLayer.GetIsClipEnabled(AdornerLayer.GetAdorner(fresh)!));
 
             // A hidden panel must not leave its tag floating on screen.
             var panel = (StackPanel)window.Content!;

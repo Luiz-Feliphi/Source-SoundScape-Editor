@@ -3,6 +3,7 @@ using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using AvaloniaEdit;
 using SoundscapeTool.App;
 using SoundscapeTool.App.Services;
@@ -200,6 +201,41 @@ public sealed class MainWindowTests
         vm.ShowRight = false; // hiding must still collapse the panel completely
         window.UpdateLayout();
         Assert.Equal(0, body.ColumnDefinitions[4].ActualWidth);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void A_narrow_rule_card_puts_its_preview_controls_on_a_second_line_instead_of_over_the_title()
+    {
+        var window = new MainWindow { Width = 1480, Height = 920 };
+        var vm = new MainViewModel(new FakeDialogs());
+        window.DataContext = vm;
+        window.Show();
+        vm.Initialize(new[] { TempCopy(Sample) }, detectGames: false);
+        window.UpdateLayout();
+
+        Avalonia.Controls.StackPanel Controls() => window.GetVisualDescendants().OfType<Avalonia.Controls.StackPanel>()
+            .First(p => p.Classes.Contains("ruleControls") && p.DataContext is RuleViewModel { IsRandom: true });
+        bool Overlap()
+        {
+            var controls = Controls();
+            var info = ((Avalonia.Controls.Grid)controls.Parent!).Children.OfType<Avalonia.Controls.StackPanel>().Single(c => Avalonia.Controls.Grid.GetColumn(c) == 2 && !c.Classes.Contains("ruleControls"));
+            var a = info.Bounds;
+            var b = controls.Bounds;
+            return a.Intersects(b);
+        }
+
+        Assert.Equal(0, Avalonia.Controls.Grid.GetRow(Controls())); // wide: one line
+        Assert.False(Overlap());
+
+        window.Width = 980; // the window's minimum: the editor column is squeezed between the side panels
+        vm.Settings.LeftPanelWidth = 300;
+        window.UpdateLayout();
+        Dispatcher.UIThread.RunJobs();
+        window.UpdateLayout();
+
+        Assert.Equal(1, Avalonia.Controls.Grid.GetRow(Controls()));
+        Assert.False(Overlap());
         window.Close();
     }
 

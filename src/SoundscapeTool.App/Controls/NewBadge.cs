@@ -50,6 +50,8 @@ public static class NewBadge
         if (show && AdornerLayer.GetAdorner(c) is null)
         {
             var tag = CreateTag();
+            // The tag sits on the corner, partly outside the control: clipped to the control it showed only as a red sliver.
+            AdornerLayer.SetIsClipEnabled(tag, false);
             // Adorners ignore the adorned control's visibility; hiding a panel always runs a layout pass, so follow it there.
             tag.LayoutUpdated += (_, _) =>
             {

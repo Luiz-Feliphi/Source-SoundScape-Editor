@@ -1,4 +1,4 @@
-# Known issues and limitations — Soundscape Tool 1.0.9
+# Known issues and limitations — Soundscape Tool 1.1.0
 
 No open P0, P1 or P2 defects. What remains are limitations of the design or of what can be simulated, plus checks
 this release has not had. Each item says what to do about it.

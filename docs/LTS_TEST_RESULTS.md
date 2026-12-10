@@ -9,15 +9,15 @@ Command: `dotnet test SoundscapeTool.sln -c Release`. It was run on the final tr
 
 | Assembly | Executed | Passed | Failed | Skipped |
 |---|---:|---:|---:|---:|
-| `SoundscapeTool.Tests` (core, KeyValues, SourceFs, audio, preview) | 712 | 712 | 0 | 0 |
-| `SoundscapeTool.App.Tests` (headless Avalonia UI, view models, services) | 105 | 105 | 0 | 0 |
-| **Total** | **817** | **817** | **0** | **0** |
+| `SoundscapeTool.Tests` (core, KeyValues, SourceFs, audio, preview) | 713 | 713 | 0 | 0 |
+| `SoundscapeTool.App.Tests` (headless Avalonia UI, view models, services) | 106 | 106 | 0 | 0 |
+| **Total** | **819** | **819** | **0** | **0** |
 
 Last output:
 
 ```
-Aprovado!  – Com falha: 0, Aprovado: 712, Ignorado: 0, Total: 712 - SoundscapeTool.Tests.dll (net10.0)
-Aprovado!  – Com falha: 0, Aprovado: 105, Ignorado: 0, Total: 105 - SoundscapeTool.App.Tests.dll (net10.0)
+Aprovado!  – Com falha: 0, Aprovado: 713, Ignorado: 0, Total: 713 - SoundscapeTool.Tests.dll (net10.0)
+Aprovado!  – Com falha: 0, Aprovado: 106, Ignorado: 0, Total: 106 - SoundscapeTool.App.Tests.dll (net10.0)
 ```
 
 ### Coverage by area (test methods; a theory counts once)
