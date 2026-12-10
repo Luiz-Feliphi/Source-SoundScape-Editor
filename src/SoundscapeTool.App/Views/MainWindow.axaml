@@ -168,10 +168,10 @@
                 Margin="0,0,12,0" Padding="10,2" VerticalAlignment="Center" AutomationProperties.Name="Install update"
                 ToolTip.Tip="A newer version of Soundscape Tool is available. Click to download and install it; the app restarts." />
         <TextBlock Text="{Binding Preview.PlayingName}" Classes="muted" VerticalAlignment="Center" Margin="0,0,8,0" />
-        <Button Classes="tool" ToolTip.Tip="Play / pause (F5)" Command="{Binding PlayPauseCommand}">
+        <Button AutomationProperties.Name="Play / pause" Classes="tool" ToolTip.Tip="Play / pause (F5)" Command="{Binding PlayPauseCommand}">
           <PathIcon Data="{StaticResource IconPlay}" Foreground="{StaticResource OkBrush}" />
         </Button>
-        <Button Classes="tool" ToolTip.Tip="Stop (Shift+F5)" Command="{Binding Preview.StopCommand}">
+        <Button AutomationProperties.Name="Stop" Classes="tool" ToolTip.Tip="Stop (Shift+F5)" Command="{Binding Preview.StopCommand}">
           <PathIcon Data="{StaticResource IconStop}" />
         </Button>
       </StackPanel>
@@ -194,14 +194,20 @@
           <TabItem Header="Soundscapes">
             <DockPanel Margin="6">
               <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Spacing="2" Margin="0,0,0,6">
-                <Button Classes="tool" ToolTip.Tip="New file (Ctrl+N)" Command="{Binding NewFileCommand}"><PathIcon Data="{StaticResource IconFile}" /></Button>
-                <Button Classes="tool" ToolTip.Tip="Open files (Ctrl+O)" Command="{Binding OpenFileCommand}"><PathIcon Data="{StaticResource IconFolder}" /></Button>
-                <Button Classes="tool" ToolTip.Tip="New soundscape" Command="{Binding AddSoundscapeCommand}"><svg:Svg Path="avares://SoundscapeTool/Assets/icon-addSoundSP.svg" Width="16" Height="16" Stretch="Uniform" /></Button>
-                <Button Classes="tool" ToolTip.Tip="Duplicate soundscape" Command="{Binding DuplicateSoundscapeCommand}"><PathIcon Data="{StaticResource IconCopy}" /></Button>
-                <Button Classes="tool" ToolTip.Tip="Delete soundscape" Command="{Binding RemoveSoundscapeCommand}"><PathIcon Data="{StaticResource IconRemove}" /></Button>
+                <Button AutomationProperties.Name="New file" Classes="tool" ToolTip.Tip="New file (Ctrl+N)" Command="{Binding NewFileCommand}"><PathIcon Data="{StaticResource IconFile}" /></Button>
+                <Button AutomationProperties.Name="Open files" Classes="tool" ToolTip.Tip="Open files (Ctrl+O)" Command="{Binding OpenFileCommand}"><PathIcon Data="{StaticResource IconFolder}" /></Button>
+                <Button AutomationProperties.Name="New soundscape" Classes="tool" ToolTip.Tip="New soundscape" Command="{Binding AddSoundscapeCommand}"><svg:Svg Path="avares://SoundscapeTool/Assets/icon-addSoundSP.svg" Width="16" Height="16" Stretch="Uniform" /></Button>
+                <Button AutomationProperties.Name="Duplicate soundscape" Classes="tool" ToolTip.Tip="Duplicate soundscape" Command="{Binding DuplicateSoundscapeCommand}"><PathIcon Data="{StaticResource IconCopy}" /></Button>
+                <Button AutomationProperties.Name="Delete soundscape" Classes="tool" ToolTip.Tip="Delete soundscape" Command="{Binding RemoveSoundscapeCommand}"><PathIcon Data="{StaticResource IconRemove}" /></Button>
               </StackPanel>
               <TextBox DockPanel.Dock="Top" Watermark="Filter soundscapes" Text="{Binding Filter}" Margin="0,0,0,6" />
               <TreeView ItemsSource="{Binding Documents}" SelectedItem="{Binding SelectedTreeItem}">
+                <TreeView.Styles>
+                  <!-- Screen readers (and UI tests) name each row from the item's ToString. -->
+                  <Style Selector="TreeViewItem">
+                    <Setter Property="AutomationProperties.Name" Value="{ReflectionBinding}" />
+                  </Style>
+                </TreeView.Styles>
                 <TreeView.DataTemplates>
                   <TreeDataTemplate DataType="vm:DocumentItem" ItemsSource="{Binding Soundscapes}">
                     <StackPanel Orientation="Horizontal" Spacing="6" ToolTip.Tip="{Binding Tooltip}" Background="Transparent">
@@ -264,7 +270,7 @@
                 <ComboBox Grid.Column="1" ItemsSource="{Binding Extensions}" SelectedItem="{Binding Extension}" Margin="4,0,0,0" MinWidth="70" />
               </Grid>
               <DockPanel DockPanel.Dock="Top" Margin="0,0,0,4">
-                <Button DockPanel.Dock="Left" Classes="tool" ToolTip.Tip="Up one folder" Command="{Binding UpCommand}"><PathIcon Data="{StaticResource IconUp}" /></Button>
+                <Button AutomationProperties.Name="Up one folder" DockPanel.Dock="Left" Classes="tool" ToolTip.Tip="Up one folder" Command="{Binding UpCommand}"><PathIcon Data="{StaticResource IconUp}" /></Button>
                 <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
                   <ItemsControl ItemsSource="{Binding Breadcrumbs}">
                     <ItemsControl.ItemsPanel>
@@ -284,8 +290,8 @@
                 <CheckBox Content="Only loose files (hide VPK/GMA sounds)" IsChecked="{Binding OnlyLooseFiles}" FontSize="11"
                           ToolTip.Tip="Shows only sounds under the game's own sound/ folder on disk, hiding anything packed in a VPK or GMA archive" />
                 <WrapPanel>
-                  <Button Classes="tool" ToolTip.Tip="Play" Command="{Binding PlayCommand}"><PathIcon Data="{StaticResource IconPlay}" /></Button>
-                  <Button Classes="tool" ToolTip.Tip="Stop" Command="{Binding StopPlaybackCommand}"><PathIcon Data="{StaticResource IconStop}" /></Button>
+                  <Button AutomationProperties.Name="Play" Classes="tool" ToolTip.Tip="Play" Command="{Binding PlayCommand}"><PathIcon Data="{StaticResource IconPlay}" /></Button>
+                  <Button AutomationProperties.Name="Stop" Classes="tool" ToolTip.Tip="Stop" Command="{Binding StopPlaybackCommand}"><PathIcon Data="{StaticResource IconStop}" /></Button>
                   <Button Classes="tool" Content="Use" ToolTip.Tip="Use as the wave of the selected rule (or add it to rndwave)" Command="{Binding UseAsWaveCommand}" />
                   <Button Classes="tool" Content="Copy" ToolTip.Tip="Copy the path as written in a soundscape" Command="{Binding CopyPathCommand}" />
                   <Button Classes="tool" Content="Copy full" ToolTip.Tip="Copy the file location" Command="{Binding CopyFullPathCommand}" />
@@ -311,8 +317,10 @@
           </TabItem>
 
           <TabItem Header="Audio editor">
+            <!-- Narrower than its tools need: scroll sideways instead of drawing the columns over each other. -->
+            <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
             <Grid x:Name="AudioDropZone" DragDrop.AllowDrop="True" Background="Transparent" DataContext="{Binding AudioEditor}" x:DataType="vm:AudioEditorViewModel" Margin="8"
-                  RowDefinitions="Auto,*,Auto">
+                  RowDefinitions="Auto,*,Auto" MinWidth="640">
 
               <!-- ===== toolbar: file, history, clipboard, editing, transport, zoom, level ===== -->
               <WrapPanel Grid.Row="0" Margin="0,0,0,6" VerticalAlignment="Center">
@@ -390,14 +398,24 @@
                 </StackPanel>
               </Border>
 
-              <Grid Grid.Row="1" IsVisible="{Binding HasClip}" ColumnDefinitions="*,6,340">
+              <Grid Grid.Row="1" IsVisible="{Binding HasClip}">
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="*" MinWidth="360" />
+                  <ColumnDefinition Width="6" />
+                  <ColumnDefinition Width="340" MinWidth="260" />
+                </Grid.ColumnDefinitions>
                 <!-- left: waveform (resizable against the tools panel below it) -->
-                <Grid Grid.Column="0" RowDefinitions="*,6,190" MinWidth="360">
+                <Grid Grid.Column="0">
+                  <Grid.RowDefinitions>
+                    <RowDefinition Height="*" MinHeight="160" />
+                    <RowDefinition Height="6" />
+                    <RowDefinition Height="190" MinHeight="90" />
+                  </Grid.RowDefinitions>
                   <DockPanel Grid.Row="0" MinHeight="160">
                     <Grid DockPanel.Dock="Top" ColumnDefinitions="Auto,*,Auto" Margin="0,0,0,4">
                       <TextBlock Text="{Binding FileName}" FontWeight="SemiBold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" MaxWidth="320" />
                       <TextBlock Grid.Column="1" Text="{Binding Info}" Classes="muted" FontSize="11.5" VerticalAlignment="Center" Margin="10,0,0,0" TextTrimming="CharacterEllipsis" />
-                      <TextBlock Grid.Column="2" Text="Wheel scrolls · Ctrl + wheel zooms · Shift + wheel zooms the amplitude · middle button pans" Classes="muted" FontSize="11" VerticalAlignment="Center" />
+                      <TextBlock Grid.Column="2" Text="Wheel scrolls · Ctrl + wheel zooms · Shift + wheel zooms the amplitude · middle button pans" Classes="muted" FontSize="11" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip.Tip="Wheel scrolls · Ctrl + wheel zooms · Shift + wheel zooms the amplitude · middle button pans" />
                     </Grid>
                     <!-- selection bar -->
                     <Grid DockPanel.Dock="Bottom" ColumnDefinitions="Auto,*,Auto" Margin="0,6,0,0">
@@ -478,7 +496,13 @@
                 <GridSplitter Grid.Column="1" ResizeDirection="Columns" />
 
                 <!-- right: sounds, the chosen sound, saving -->
-                <Grid Grid.Column="2" RowDefinitions="Auto,*,6,230" MinWidth="260">
+                <Grid Grid.Column="2">
+                  <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" MinHeight="80" />
+                    <RowDefinition Height="6" />
+                    <RowDefinition Height="230" MinHeight="120" />
+                  </Grid.RowDefinitions>
                   <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="0,0,0,4">
                     <TextBlock Text="SOUNDS" Classes="header" VerticalAlignment="Center" />
                     <Button Grid.Column="1" Classes="tool" Content="Clear" Command="{Binding ClearSegmentsCommand}" ToolTip.Tip="Removes every sound from the list (the recording is unchanged; undo brings them back)" />
@@ -589,6 +613,7 @@
 
               <TextBlock Grid.Row="2" Text="{Binding Status}" Classes="muted" FontSize="11.5" TextWrapping="Wrap" Margin="0,6,0,0" />
             </Grid>
+            </ScrollViewer>
           </TabItem>
 
           <TabItem Header="Reference">
@@ -665,7 +690,7 @@
               <!-- Visual rule list -->
               <DockPanel Grid.Column="0" IsVisible="{Binding IsVisualVisible}">
                 <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,6">
-                  <Button x:Name="AddRuleButton" Classes="accent" Margin="0,0,6,0" ToolTip.Tip="Add a rule after the selected one">
+                  <Button AutomationProperties.Name="Add a rule after the selected one" x:Name="AddRuleButton" Classes="accent" Margin="0,0,6,0" ToolTip.Tip="Add a rule after the selected one">
                     <StackPanel Orientation="Horizontal" Spacing="6"><PathIcon Data="{StaticResource IconAdd}" Width="12" Height="12" /><TextBlock Text="Add rule" FontWeight="SemiBold" /></StackPanel>
                     <Button.Flyout>
                       <Flyout Placement="BottomEdgeAlignedLeft">
@@ -724,14 +749,14 @@
                       </Flyout>
                     </Button.Flyout>
                   </Button>
-                  <Button Classes="tool" Command="{Binding AddLoopingCommand}" ToolTip.Tip="Add a playlooping rule"><PathIcon Data="{StaticResource IconLoop}" Foreground="{StaticResource LoopBrush}" /></Button>
-                  <Button Classes="tool" Command="{Binding AddRandomCommand}" ToolTip.Tip="Add a playrandom rule"><PathIcon Data="{StaticResource IconRandom}" Foreground="{StaticResource RandomBrush}" /></Button>
-                  <Button Classes="tool" Command="{Binding AddNestedCommand}" ToolTip.Tip="Add a playsoundscape rule"><PathIcon Data="{StaticResource IconNested}" Foreground="{StaticResource NestedBrush}" /></Button>
+                  <Button AutomationProperties.Name="Add a playlooping rule" Classes="tool" Command="{Binding AddLoopingCommand}" ToolTip.Tip="Add a playlooping rule"><PathIcon Data="{StaticResource IconLoop}" Foreground="{StaticResource LoopBrush}" /></Button>
+                  <Button AutomationProperties.Name="Add a playrandom rule" Classes="tool" Command="{Binding AddRandomCommand}" ToolTip.Tip="Add a playrandom rule"><PathIcon Data="{StaticResource IconRandom}" Foreground="{StaticResource RandomBrush}" /></Button>
+                  <Button AutomationProperties.Name="Add a playsoundscape rule" Classes="tool" Command="{Binding AddNestedCommand}" ToolTip.Tip="Add a playsoundscape rule"><PathIcon Data="{StaticResource IconNested}" Foreground="{StaticResource NestedBrush}" /></Button>
                   <Border Width="1" Background="{StaticResource BorderBrushSoft}" Margin="6,4" />
-                  <Button Classes="tool" ToolTip.Tip="Duplicate rule" Command="{Binding DuplicateRuleCommand}"><PathIcon Data="{StaticResource IconCopy}" /></Button>
-                  <Button Classes="tool" ToolTip.Tip="Delete rule" Command="{Binding RemoveRuleCommand}"><PathIcon Data="{StaticResource IconRemove}" /></Button>
-                  <Button Classes="tool" ToolTip.Tip="Move up" Command="{Binding MoveRuleUpCommand}"><PathIcon Data="{StaticResource IconUp}" /></Button>
-                  <Button Classes="tool" ToolTip.Tip="Move down" Command="{Binding MoveRuleDownCommand}"><PathIcon Data="{StaticResource IconDown}" /></Button>
+                  <Button AutomationProperties.Name="Duplicate rule" Classes="tool" ToolTip.Tip="Duplicate rule" Command="{Binding DuplicateRuleCommand}"><PathIcon Data="{StaticResource IconCopy}" /></Button>
+                  <Button AutomationProperties.Name="Delete rule" Classes="tool" ToolTip.Tip="Delete rule" Command="{Binding RemoveRuleCommand}"><PathIcon Data="{StaticResource IconRemove}" /></Button>
+                  <Button AutomationProperties.Name="Move up" Classes="tool" ToolTip.Tip="Move up" Command="{Binding MoveRuleUpCommand}"><PathIcon Data="{StaticResource IconUp}" /></Button>
+                  <Button AutomationProperties.Name="Move down" Classes="tool" ToolTip.Tip="Move down" Command="{Binding MoveRuleDownCommand}"><PathIcon Data="{StaticResource IconDown}" /></Button>
                   <Border Width="1" Background="{StaticResource BorderBrushSoft}" Margin="6,4" />
                   <Button Classes="tool" ToolTip.Tip="Copy rule (all of it, also as text)" AutomationProperties.Name="Copy rule" Command="{Binding CopyRuleCommand}"><PathIcon Data="{StaticResource IconCopy}" Foreground="{StaticResource AccentBrush}" /></Button>
                   <Button Classes="tool" ToolTip.Tip="Paste the copied rule after the selected one" AutomationProperties.Name="Paste rule" Command="{Binding PasteRuleCommand}"><PathIcon Data="{StaticResource IconPaste}" /></Button>
@@ -791,6 +816,7 @@
                   <ListBox.Styles>
                     <Style Selector="ListBoxItem" x:DataType="vm:RuleViewModel">
                       <Setter Property="IsVisible" Value="{Binding IsShown}" />
+                      <Setter Property="AutomationProperties.Name" Value="{ReflectionBinding}" />
                     </Style>
                   </ListBox.Styles>
                   <ListBox.ItemTemplate>
@@ -847,10 +873,10 @@
             <TabItem Header="Audio preview">
               <DockPanel Margin="8,4,8,8" DataContext="{Binding Preview}" x:DataType="vm:PreviewViewModel">
                 <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,4">
-                  <Button Classes="tool" ToolTip.Tip="Play the selected soundscape (F5)" Command="{Binding PlayCommand}"><PathIcon Data="{StaticResource IconPlay}" Foreground="{StaticResource OkBrush}" /></Button>
-                  <Button Classes="tool" ToolTip.Tip="Pause" Command="{Binding PauseCommand}"><PathIcon Data="{StaticResource IconPause}" /></Button>
-                  <Button Classes="tool" ToolTip.Tip="Stop (Shift+F5)" Command="{Binding StopCommand}"><PathIcon Data="{StaticResource IconStop}" /></Button>
-                  <Button Classes="tool" ToolTip.Tip="Restart from zero (Ctrl+F5)" Command="{Binding RestartCommand}"><PathIcon Data="{StaticResource IconRestart}" /></Button>
+                  <Button AutomationProperties.Name="Play the selected soundscape" Classes="tool" ToolTip.Tip="Play the selected soundscape (F5)" Command="{Binding PlayCommand}"><PathIcon Data="{StaticResource IconPlay}" Foreground="{StaticResource OkBrush}" /></Button>
+                  <Button AutomationProperties.Name="Pause" Classes="tool" ToolTip.Tip="Pause" Command="{Binding PauseCommand}"><PathIcon Data="{StaticResource IconPause}" /></Button>
+                  <Button AutomationProperties.Name="Stop" Classes="tool" ToolTip.Tip="Stop (Shift+F5)" Command="{Binding StopCommand}"><PathIcon Data="{StaticResource IconStop}" /></Button>
+                  <Button AutomationProperties.Name="Restart from zero" Classes="tool" ToolTip.Tip="Restart from zero (Ctrl+F5)" Command="{Binding RestartCommand}"><PathIcon Data="{StaticResource IconRestart}" /></Button>
                   <TextBlock Text="{Binding Clock}" FontFamily="Cascadia Mono,Consolas,monospace" FontSize="15" VerticalAlignment="Center" Margin="8,0,14,0" Foreground="{StaticResource AccentBrush}" />
                   <TextBlock Text="Listener" VerticalAlignment="Center" Margin="0,0,6,0" Classes="muted" />
                   <ComboBox ItemsSource="{Binding Presets}" SelectedItem="{Binding SelectedPreset}" MinWidth="190" VerticalAlignment="Center">
@@ -871,11 +897,14 @@
                   <TextBlock Text="Pitch" Classes="muted" VerticalAlignment="Center" Margin="10,0,4,0" />
                   <Slider Value="{Binding PitchScale}" Minimum="0.5" Maximum="2" Width="80" VerticalAlignment="Center" ToolTip.Tip="Preview-only pitch scale on top of the engine's pitch" />
                   <Button Classes="tool" Content="▶ In game" Command="{Binding PlayInGameCommand}" Margin="10,0,0,0" AutomationProperties.Name="Play in game"
-                          ToolTip.Tip="Native engine preview: sends 'sv_cheats 1; soundscape_flush; playsoundscape' to a running Source game (like Hammer does). The game plays the saved script itself, on a local map. Not the local simulation." />
+                          ToolTip.Tip="Native engine preview: sends 'sv_cheats 1; cl_soundscape_flush; playsoundscape' to a running Source game (like Hammer does). The game plays the saved script itself, on a local map. Not the local simulation." />
                   <Button Classes="tool" Content="■" Command="{Binding StopInGameCommand}" Margin="2,0,0,0" AutomationProperties.Name="Stop in game"
                           ToolTip.Tip="Sends 'stopsoundscape' to the running game" />
                   <CheckBox Content="Underwater" IsChecked="{Binding Underwater}" Margin="10,0,0,0"
-                            ToolTip.Tip="Listener underwater: the game's dsp_water preset (14) runs over the whole mix before dsp_player, as in MIX_PaintChannels" />
+                            ToolTip.Tip="Listener underwater: the dsp_water preset runs over the whole mix before dsp_player, as in MIX_PaintChannels. With a map loaded this follows the listener: it turns on when X/Y/Z is inside the map's water, as AudioStateIsUnderwater does in the game." />
+                  <NumericUpDown Value="{Binding WaterPreset}" Minimum="0" Maximum="200" Increment="1" FormatString="0" Width="44" ShowButtonSpinner="False" Margin="2,0,0,0"
+                                 AutomationProperties.Name="dsp_water" c:NewBadge.Feature="1.0.9/underwater"
+                                 ToolTip.Tip="The game's dsp_water console variable: the dsp_presets.txt preset heard underwater (default 14, Water 1)." />
                   <TextBlock Text="dsp_facingaway" Classes="muted" VerticalAlignment="Center" Margin="10,0,4,0" />
                   <NumericUpDown Value="{Binding FacingAway}" Minimum="0" Maximum="200" Increment="1" FormatString="0" Width="52" ShowButtonSpinner="False" AutomationProperties.Name="dsp_facingaway"
                                  c:NewBadge.Feature="1.0.7/facing-away"
@@ -904,7 +933,7 @@
                     </ComboBox.ItemTemplate>
                   </ComboBox>
                   <TextBlock Text="{Binding ProfileInfo}" Classes="muted" FontSize="11" VerticalAlignment="Center" Margin="6,0,0,0"
-                             ToolTip.Tip="Verified: the key lists and fade were read from that game's client.dll. Not verified: taken from the leaked 2013-era engine source only." />
+                             ToolTip.Tip="Verified: the key lists and fade were read from that game's client.dll. Not verified" />
                   <StackPanel Orientation="Horizontal" IsVisible="{Binding ShowListenerOrigin}" Margin="10,0,0,0" VerticalAlignment="Center"
                               ToolTip.Tip="Where the listener stands in the map and which way it faces (yaw, degrees). Used for sounds given as a map point (origin, ambientoriginoverride).">
                     <TextBlock Text="Listener at" Classes="muted" VerticalAlignment="Center" Margin="0,0,8,0" />
@@ -1054,7 +1083,7 @@
                     <StackPanel Grid.Column="1" Orientation="Horizontal">
                       <Button Classes="tool" Content="Copy" FontSize="11" Padding="4,1" ToolTip.Tip="Copy the wave paths of this list" Command="{Binding CopyWavesCommand}" />
                       <Button Classes="tool" Content="Paste" FontSize="11" Padding="4,1" ToolTip.Tip="Add the copied wave paths to this list" Command="{Binding PasteWavesCommand}" />
-                      <Button Classes="tool" ToolTip.Tip="Add a wave" Command="{Binding AddWaveCommand}"><PathIcon Data="{StaticResource IconAdd}" /></Button>
+                      <Button AutomationProperties.Name="Add a wave" Classes="tool" ToolTip.Tip="Add a wave" Command="{Binding AddWaveCommand}"><PathIcon Data="{StaticResource IconAdd}" /></Button>
                     </StackPanel>
                   </Grid>
                   <Border x:Name="WaveDropZone" BorderBrush="{StaticResource BorderBrushSoft}" BorderThickness="1" CornerRadius="4" Padding="6" DragDrop.AllowDrop="True" Background="Transparent">
@@ -1118,7 +1147,7 @@
                               <Grid ColumnDefinitions="*,Auto">
                                 <TextBlock Text="{Binding Label}" Classes="label" VerticalAlignment="Center" />
                                 <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="2">
-                                  <Button Classes="tool" ToolTip.Tip="Play this wave" IsVisible="{Binding IsWave}" Padding="3,1"
+                                  <Button AutomationProperties.Name="Play this wave" Classes="tool" ToolTip.Tip="Play this wave" IsVisible="{Binding IsWave}" Padding="3,1"
                                           Command="{ReflectionBinding $parent[Window].DataContext.Editor.PlayWaveCommand}" CommandParameter="{Binding Text}">
                                     <PathIcon Data="{StaticResource IconPlay}" Width="10" Height="10" />
                                   </Button>
@@ -1128,7 +1157,7 @@
                                           Command="{ReflectionBinding $parent[Window].DataContext.Editor.UseSelectedAssetCommand}" />
                                   <Button Classes="tool" Content="Edit" FontSize="11" Padding="4,1" IsVisible="{Binding IsWave}" ToolTip.Tip="Open this wave in the Audio editor"
                                           Command="{ReflectionBinding $parent[Window].DataContext.Editor.OpenInAudioEditorCommand}" CommandParameter="{Binding Text}" />
-                                  <Button Classes="tool" Padding="3,1" ToolTip.Tip="Remove this key from the file" IsVisible="{Binding IsSet}" Command="{Binding RemoveCommand}">
+                                  <Button AutomationProperties.Name="Remove this key from the file" Classes="tool" Padding="3,1" ToolTip.Tip="Remove this key from the file" IsVisible="{Binding IsSet}" Command="{Binding RemoveCommand}">
                                     <PathIcon Data="{StaticResource IconRemove}" Width="9" Height="9" />
                                   </Button>
                                 </StackPanel>
@@ -1181,7 +1210,7 @@
                 <ItemsControl ItemsSource="{Binding UsedBy}">
                   <ItemsControl.ItemTemplate>
                     <DataTemplate x:DataType="vm:UsedByItem">
-                      <Button Classes="card" Command="{Binding GoCommand}" Margin="0,0,0,4" ToolTip.Tip="Go to the rule that nests this soundscape">
+                      <Button AutomationProperties.Name="Go to the rule that nests this soundscape" Classes="card" Command="{Binding GoCommand}" Margin="0,0,0,4" ToolTip.Tip="Go to the rule that nests this soundscape">
                         <Grid ColumnDefinitions="Auto,*,Auto">
                           <PathIcon Data="{StaticResource IconNested}" Foreground="{StaticResource NestedBrush}" Width="13" Height="13" Margin="0,0,8,0" />
                           <StackPanel Grid.Column="1" Spacing="1">

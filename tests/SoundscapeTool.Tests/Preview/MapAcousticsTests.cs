@@ -32,7 +32,10 @@ internal static class TestBsp
         };
     }
 
-    public static byte[] Build(params Box[] boxes)
+    public static byte[] Build(params Box[] boxes) => Build(null, boxes);
+
+    /// <summary>With <paramref name="waterBelowZ"/>, the node's plane is that height: water below it, open air above.</summary>
+    public static byte[] Build(float? waterBelowZ, params Box[] boxes)
     {
         var lumps = new Dictionary<int, (byte[] Data, int Version)>();
         var planes = new MemoryStream();
@@ -48,7 +51,15 @@ internal static class TestBsp
             W(planes, n.X); W(planes, n.Y); W(planes, n.Z); W(planes, d); W(planes, 0);
         }
 
-        Plane(new Vector3(1, 0, 0), 1e6f); // the node's plane: everything lies behind it
+        if (waterBelowZ is { } surface)
+        {
+            Plane(Vector3.UnitZ, surface);
+        }
+        else
+        {
+            Plane(new Vector3(1, 0, 0), 1e6f); // the node's plane: everything lies behind it
+        }
+
         int planeCount = 1;
         for (int b = 0; b < boxes.Length; b++)
         {
@@ -78,10 +89,11 @@ internal static class TestBsp
         }
 
         var node = new byte[32];
-        BinaryPrimitives.WriteInt32LittleEndian(node.AsSpan(4), -1);
+        BinaryPrimitives.WriteInt32LittleEndian(node.AsSpan(4), waterBelowZ is null ? -1 : -2); // front: leaf 1 (air) when split
         BinaryPrimitives.WriteInt32LittleEndian(node.AsSpan(8), -1);
-        var leaf = new byte[32];
-        BinaryPrimitives.WriteInt32LittleEndian(leaf, BspMap.ContentsSolid); // traces only clip brushes in leaves whose contents match
+        var leaf = new byte[waterBelowZ is null ? 32 : 64];
+        // traces only clip brushes in leaves whose contents match
+        BinaryPrimitives.WriteInt32LittleEndian(leaf, BspMap.ContentsSolid | (waterBelowZ is null ? 0 : BspMap.ContentsWater));
         BinaryPrimitives.WriteUInt16LittleEndian(leaf.AsSpan(26), (ushort)boxes.Length);
         var leafBrushes = new MemoryStream();
         for (int b = 0; b < boxes.Length; b++)
@@ -146,6 +158,16 @@ internal static class TestBsp
 
 public sealed class BspMapTests
 {
+    [Fact]
+    public void Point_contents_finds_the_leaf_on_each_side_of_a_node_like_CM_PointContents()
+    {
+        var map = BspMap.Load(TestBsp.Build(waterBelowZ: 100f));
+
+        Assert.NotEqual(0, map.PointContents(new Vector3(0, 0, 50)) & BspMap.MaskWater);   // behind the plane: the water leaf
+        Assert.Equal(0, map.PointContents(new Vector3(0, 0, 150)) & BspMap.MaskWater);     // in front: open air
+        Assert.Equal(0, map.PointContents(new Vector3(0, 0, 100)) & BspMap.MaskWater);     // on the plane counts as front (d < 0 goes back)
+    }
+
     [Fact]
     public void A_ray_stops_at_the_first_brush_face_and_reports_its_material_and_sky_flag()
     {

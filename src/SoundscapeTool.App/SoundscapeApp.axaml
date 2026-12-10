@@ -103,6 +103,8 @@
     </Style>
     <Style Selector="Border.panel">
       <Setter Property="Background" Value="{StaticResource PanelBrush}" />
+      <!-- A panel squeezed below what its content needs must not paint over its neighbours. -->
+      <Setter Property="ClipToBounds" Value="True" />
       <Setter Property="BorderBrush" Value="{StaticResource BorderBrushSoft}" />
       <Setter Property="BorderThickness" Value="1" />
       <Setter Property="CornerRadius" Value="6" />

@@ -128,6 +128,35 @@ public sealed partial class PreviewViewModel : ObservableObject, IDisposable
         {
             dsp.Underwater = value;
         }
+
+        if (value && !_main.Audio.HasDspPresets)
+        {
+            Status = "Underwater is not heard: the active game has no dsp_presets.txt, so dsp_water cannot be rendered.";
+        }
+    }
+
+    /// <summary>The <c>dsp_water</c> console variable (game default 14): the preset run over the whole mix while underwater.</summary>
+    [ObservableProperty]
+    private int _waterPreset = 14;
+
+    partial void OnWaterPresetChanged(int value)
+    {
+        if (_main.Audio.Dsp is { } dsp)
+        {
+            dsp.WaterPreset = value;
+        }
+    }
+
+    /// <summary>
+    /// With a map loaded, Underwater follows the listener as in the game: <c>AudioStateIsUnderwater</c> tests the view point
+    /// against <c>MASK_WATER</c> (water, slime or a moveable water volume).
+    /// </summary>
+    private void FollowMapWater()
+    {
+        if (_map is not null)
+        {
+            Underwater = (_map.Map.PointContents(new((float)ListenerX, (float)ListenerY, (float)ListenerZ)) & SoundscapeTool.SourceFs.Maps.BspMap.MaskWater) != 0;
+        }
     }
 
     /// <summary>The <c>dsp_facingaway</c> console variable (game default 0): the preset run on directional (<c>&lt;</c>) sounds that face away.</summary>
@@ -272,6 +301,13 @@ public sealed partial class PreviewViewModel : ObservableObject, IDisposable
         _map = map;
         _audio.Engine?.SetMap(map);
         MapName = map.Name;
+        FollowMapWater();
+        if (MoveToSoundscape(_main.SelectedSoundscape?.Soundscape?.Name))
+        {
+            Status = $"Map {map.Name}: {map.Map.BrushCount} brushes · listener at the env_soundscape of {_main.SelectedSoundscape!.Soundscape.Name}";
+            return;
+        }
+
         if (spawn is { } s)
         {
             // Eye height of a standing player (VEC_VIEW, 64 units above the origin of info_player_start).
@@ -330,27 +366,72 @@ public sealed partial class PreviewViewModel : ObservableObject, IDisposable
     public static System.Numerics.Vector3? SpawnPoint(string entities)
     {
         System.Numerics.Vector3? fallback = null;
-        foreach (System.Text.RegularExpressions.Match block in System.Text.RegularExpressions.Regex.Matches(entities, @"\{[^{}]*\}"))
+        foreach (var (cls, _, origin) in EntityOrigins(entities))
         {
-            var cls = System.Text.RegularExpressions.Regex.Match(block.Value, "\"classname\"\\s+\"([^\"]*)\"").Groups[1].Value;
-            var origin = System.Text.RegularExpressions.Regex.Match(block.Value, "\"origin\"\\s+\"([^\"]*)\"").Groups[1].Value.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-            if (origin.Length != 3 || !cls.StartsWith("info_player_", StringComparison.OrdinalIgnoreCase)
-                || !float.TryParse(origin[0], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float x)
-                || !float.TryParse(origin[1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float y)
-                || !float.TryParse(origin[2], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float z))
-            {
-                continue;
-            }
-
             if (cls.Equals("info_player_start", StringComparison.OrdinalIgnoreCase))
             {
-                return new(x, y, z);
+                return origin;
             }
 
-            fallback ??= new(x, y, z);
+            if (cls.StartsWith("info_player_", StringComparison.OrdinalIgnoreCase))
+            {
+                fallback ??= origin;
+            }
         }
 
         return fallback;
+    }
+
+    /// <summary>
+    /// The origin of the first env_soundscape (or _triggerable / _proxy) whose "soundscape" key names this soundscape, or
+    /// null: where a player stands to hear it in that map.
+    /// </summary>
+    public static System.Numerics.Vector3? SoundscapeOrigin(string entities, string soundscape)
+    {
+        foreach (var (cls, block, origin) in EntityOrigins(entities))
+        {
+            if (cls.StartsWith("env_soundscape", StringComparison.OrdinalIgnoreCase)
+                && string.Equals(KeyValue(block, "soundscape"), soundscape, StringComparison.OrdinalIgnoreCase))
+            {
+                return origin;
+            }
+        }
+
+        return null;
+    }
+
+    private static string KeyValue(string block, string key) =>
+        System.Text.RegularExpressions.Regex.Match(block, $"\"{key}\"\\s+\"([^\"]*)\"", System.Text.RegularExpressions.RegexOptions.IgnoreCase).Groups[1].Value;
+
+    /// <summary>Every entity of a BSP entity lump that has a valid origin: its classname, its text and the origin.</summary>
+    private static IEnumerable<(string Class, string Block, System.Numerics.Vector3 Origin)> EntityOrigins(string entities)
+    {
+        var inv = System.Globalization.CultureInfo.InvariantCulture;
+        const System.Globalization.NumberStyles num = System.Globalization.NumberStyles.Float;
+        foreach (System.Text.RegularExpressions.Match match in System.Text.RegularExpressions.Regex.Matches(entities, @"\{[^{}]*\}"))
+        {
+            string block = match.Value;
+            var origin = KeyValue(block, "origin").Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            if (origin.Length == 3 && float.TryParse(origin[0], num, inv, out float x) && float.TryParse(origin[1], num, inv, out float y)
+                && float.TryParse(origin[2], num, inv, out float z))
+            {
+                yield return (KeyValue(block, "classname"), block, new(x, y, z));
+            }
+        }
+    }
+
+    /// <summary>With a map loaded, puts the listener where the map's env_soundscape for this soundscape stands. False if there is none.</summary>
+    private bool MoveToSoundscape(string? soundscape)
+    {
+        if (_map is null || soundscape is null || SoundscapeOrigin(_map.Map.Entities, soundscape) is not { } at)
+        {
+            return false;
+        }
+
+        ListenerX = at.X;
+        ListenerY = at.Y;
+        ListenerZ = at.Z;
+        return true;
     }
 
     /// <summary>The game or the choice changed: everything that depends on the profile follows.</summary>
@@ -372,11 +453,23 @@ public sealed partial class PreviewViewModel : ObservableObject, IDisposable
         }
     }
 
-    partial void OnListenerXChanged(double value) => RestartIfPlaying();
+    partial void OnListenerXChanged(double value)
+    {
+        FollowMapWater();
+        RestartIfPlaying();
+    }
 
-    partial void OnListenerYChanged(double value) => RestartIfPlaying();
+    partial void OnListenerYChanged(double value)
+    {
+        FollowMapWater();
+        RestartIfPlaying();
+    }
 
-    partial void OnListenerZChanged(double value) => RestartIfPlaying();
+    partial void OnListenerZChanged(double value)
+    {
+        FollowMapWater();
+        RestartIfPlaying();
+    }
 
     partial void OnListenerYawChanged(double value) => RestartIfPlaying();
 
@@ -609,6 +702,7 @@ public sealed partial class PreviewViewModel : ObservableObject, IDisposable
         if (_main.Audio.Dsp is { } bus)
         {
             bus.Underwater = Underwater;
+            bus.WaterPreset = WaterPreset;
             bus.FacingAwayPreset = FacingAway;
         }
 
@@ -658,6 +752,13 @@ public sealed partial class PreviewViewModel : ObservableObject, IDisposable
     public void OnSelectionChanged(Soundscape? soundscape)
     {
         Spatial.RefreshRules();
+        if (_map is not null && soundscape is not null)
+        {
+            Status = MoveToSoundscape(soundscape.Name)
+                ? $"Listener at the env_soundscape of {soundscape.Name} in {MapName}."
+                : $"{MapName} has no env_soundscape for {soundscape.Name}; the listener stays where it is.";
+        }
+
         if (!(IsPlaying || IsPaused) || (soundscape is not null && string.Equals(soundscape.Name, PlayingName, StringComparison.OrdinalIgnoreCase)))
         {
             return;

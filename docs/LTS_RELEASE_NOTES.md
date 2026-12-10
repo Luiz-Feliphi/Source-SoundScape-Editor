@@ -1,4 +1,4 @@
-# Soundscape Tool 1.0.8 — release notes (LTS candidate)
+# Soundscape Tool 1.0.9 — release notes (LTS candidate)
 
 Status: **release candidate** (see [LTS_RELEASE_AUDIT.md](LTS_RELEASE_AUDIT.md)).
 
@@ -8,6 +8,22 @@ Status: **release candidate** (see [LTS_RELEASE_AUDIT.md](LTS_RELEASE_AUDIT.md))
   and the `dsp 1` automatic room against the map's brushes, and the listener starts at `info_player_start`.
 - **dsp_facingaway** setting. Stereo `<` waves crossfade between their front and rear takes, as the engine does.
 - Sound mixers (`soundmixers.txt`), every DSP processor of the engine, a seed for replayable previews, and "▶ In game".
+
+## Changes in 1.0.9
+
+### Added
+- With a map loaded, selecting a soundscape puts the listener at that map's `env_soundscape` for it (where a player
+  stands to hear it in the game). Loading a map with a soundscape selected does the same. If the map has none, the listener stays.
+- Underwater follows the map: with a map loaded, it turns on when the listener is inside the map's water, slime or
+  moveable water (`MASK_WATER`, as the game's `AudioStateIsUnderwater` tests the view point). The `dsp_water` preset is
+  now editable (default 14). Turning Underwater on in a game without `dsp_presets.txt` now says why nothing changes.
+
+### Fixed
+- **"▶ In game" now really plays the soundscape in the game.** It used to send `soundscape_flush`, whose reload reached
+  the client one frame later and cancelled the soundscape just forced. It now sends `cl_soundscape_flush`. Checked in Garry's Mod.
+- Icon buttons, the soundscape tree and the rule list now have names for screen readers and UI automation.
+- Uninstalling no longer leaves an empty `.ssp` registry key.
+- Panels no longer draw over each other when made small: Properties, Audio preview and the Audio editor keep a minimum size, and the Audio editor scrolls sideways when narrow. Opening the Audio editor now really hides the rules editor.
 
 ## Changes in 1.0.8 (LTS audit)
 
@@ -45,15 +61,15 @@ Status: **release candidate** (see [LTS_RELEASE_AUDIT.md](LTS_RELEASE_AUDIT.md))
 
 ## Installation
 
-- **Portable:** unzip `SoundscapeTool-1.0.8-win-x64-portable.zip` anywhere and run `SoundscapeTool.exe`. Settings stay in `data\`
+- **Portable:** unzip `SoundscapeTool-1.0.9-win-x64-portable.zip` anywhere and run `SoundscapeTool.exe`. Settings stay in `data\`
   next to it. Delete `portable.txt` to keep them in `%APPDATA%\SoundscapeTool` instead.
-- **Installer:** `SoundscapeTool-1.0.8-setup.exe`, when published. It was not verified for this candidate.
+- **Installer:** `SoundscapeTool-1.0.9-setup.exe`. Per-user install, no administrator rights; it registers `.ssp` files and a Start Menu shortcut. Tested: silent install, start, silent uninstall with nothing left behind.
 - **Update from 1.0.x:** Help › Check for updates, or replace the files. `portable.txt` and `data\` are kept.
 
 ## Known limitations
 
 Summary (details in [LTS_KNOWN_ISSUES.md](LTS_KNOWN_ISSUES.md)):
-- The preview is a local simulation ported from the engine source. It was not compared with the running game.
+- The preview is a local simulation ported from the engine source. It was not compared with the running game by ear; "▶ In game" plays the real thing.
 - Stereo output only.
 - Some engine DSP paths are not ported: `dsp_speaker`, timed presets, and the `^` and `#` wave prefixes.
 - The binaries are not code-signed.

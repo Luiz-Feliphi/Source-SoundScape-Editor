@@ -79,6 +79,10 @@ public sealed class AudioEditorTests
         Assert.Equal(0, grid.ColumnDefinitions[2].Width.Value);
         Assert.Equal(0, grid.ColumnDefinitions[3].Width.Value);
         Assert.Equal(0, grid.ColumnDefinitions[4].Width.Value);
+        // What is drawn, not only what is declared: a minimum width used to keep the editor squeezed beside the audio editor.
+        window.UpdateLayout();
+        Assert.Equal(0, grid.ColumnDefinitions[2].ActualWidth);
+        Assert.Equal(0, grid.ColumnDefinitions[4].ActualWidth);
 
         tabs.SelectedIndex = 0;
         Avalonia.Threading.Dispatcher.UIThread.RunJobs();

@@ -1,4 +1,4 @@
-# Known issues and limitations — Soundscape Tool 1.0.8
+# Known issues and limitations — Soundscape Tool 1.0.9
 
 No open P0, P1 or P2 defects. What remains are limitations of the design or of what can be simulated, plus checks
 this release has not had. Each item says what to do about it.
@@ -7,23 +7,24 @@ this release has not had. Each item says what to do about it.
 
 | ID | Issue | Impact | Workaround |
 |---|---|---|---|
-| KI-01 | The installer (Inno Setup) was not built or tested for 1.0.8 | Unknown until NV-01 runs | Use the portable zip, which was verified |
-| KI-02 | Not tested on a clean machine | Low: the build is self-contained (it includes .NET 10) | — |
-| KI-03 | The updater now requires GitHub's SHA-256 asset `digest`. Its presence on this project's releases was not confirmed (NV-04). The hash comparison has no automated test; it was checked by review. | If a release has no digest, the app reports no update. It fails safe and never installs an unchecked file. | Download the new zip from the Releases page |
+| KI-02 | Not tested on a clean machine (no VM or Windows Sandbox available) | Low: the build is self-contained, and the installed app loaded no module from a system .NET | — |
+| KI-03 | The updater requires GitHub's SHA-256 asset `digest` | Present on every release published so far. If a future release lacked it, the app would report no update: it fails safe | Download the new zip from the Releases page |
 | KI-04 | Release binaries are not code-signed | Windows SmartScreen may warn on first start | "More info › Run anyway"; or sign the binaries in a later release |
 
 ## Behaviour limits (by design or not simulable)
 
 | ID | Limitation | Detail |
 |---|---|---|
-| KI-10 | The preview is a **local simulation**, not the game playing | The rules are ported from the Source engine code and tested against it, but never compared with the running game by ear or by recording. The "▶ In game" button sends the console commands to a running game; it was not tested against a real game. |
+| KI-10 | The preview is a **local simulation**, not the game playing | The rules are ported from the Source engine code and tested against it, but never compared with the running game by ear or by recording. The "▶ In game" button was tested against Garry's Mod: the game plays the soundscape itself (`playsoundscape`), so that mode is the real engine. |
 | KI-11 | Ducking only reacts to soundscape sounds and the file being auditioned | Weapons, voices and other game sounds do not exist in the editor |
 | KI-12 | Stereo output only | No surround or HRTF; the engine's 4/5.1-speaker paths are not reproduced |
 | KI-13 | Not ported: `dsp_speaker`, presets with `duration > 0`, the `^` (distance-variant) and `#` (dry-mix) wave prefixes | Sounds that use them play without that effect |
 | KI-14 | Occlusion, `dsp_spatial` and the `dsp 1` automatic room need a map loaded with "Map…" | Without a map, none of them are simulated (as in the game with no world) |
+| KI-19 | Map water is the world's water only | Water that is an entity (for example a moving `func_water_analog`) is not detected; tick Underwater by hand there |
 | KI-15 | BSP maps with LZMA-compressed lumps are refused | The message says so; most PC maps are not compressed |
 | KI-16 | Ogg Vorbis is not decoded | Reported as unsupported; Source 1 soundscapes use WAV and MP3 |
 | KI-17 | Damaged or unsupported audio files are refused, never partially played | Shown in the log and in the reference status |
+| KI-18 | UI Automation does not see the soundscapes inside a file row of the tree | Avalonia 11 does not expose TreeView children to UI Automation; the file row itself is named. Screen-reader users can still move through the tree with the arrow keys |
 
 ## Operational notes
 

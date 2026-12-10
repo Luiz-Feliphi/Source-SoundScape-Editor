@@ -26,7 +26,7 @@ public sealed class GameConsoleTests
         Assert.True(GameConsole.Send(window, GameConsole.PlayCommands("tunnel.\"drip\"")));
         Assert.True(GameConsole.Send(window, GameConsole.StopCommands));
 
-        Assert.Equal(new[] { "sv_cheats 1; soundscape_flush; playsoundscape \"tunnel.drip\"", "stopsoundscape" }, fake.Received);
+        Assert.Equal(new[] { "sv_cheats 1; cl_soundscape_flush; playsoundscape \"tunnel.drip\"", "stopsoundscape" }, fake.Received);
     }
 
     [Fact]

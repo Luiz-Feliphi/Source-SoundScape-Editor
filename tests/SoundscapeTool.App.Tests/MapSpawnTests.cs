@@ -32,4 +32,31 @@ public sealed class MapSpawnTests
         Assert.Equal(new Vector3(10, 20, 30), PreviewViewModel.SpawnPoint("{ \"classname\" \"info_player_counterterrorist\" \"origin\" \"10 20 30\" }"));
         Assert.Null(PreviewViewModel.SpawnPoint("{ \"classname\" \"worldspawn\" }"));
     }
+
+    [Fact]
+    public void The_env_soundscape_that_names_the_soundscape_gives_the_listener_position()
+    {
+        const string entities = """
+            {
+            "classname" "env_soundscape"
+            "soundscape" "construct.outside"
+            "origin" "0 0 0"
+            }
+            {
+            "origin" "-2304 -1472 -80"
+            "radius" "512"
+            "soundscape" "Construct.Lake"
+            "classname" "env_soundscape_triggerable"
+            }
+            {
+            "classname" "info_target"
+            "soundscape" "construct.garage"
+            "origin" "5 5 5"
+            }
+            """;
+
+        Assert.Equal(new Vector3(-2304, -1472, -80), PreviewViewModel.SoundscapeOrigin(entities, "construct.lake")); // names ignore case, as in the engine
+        Assert.Null(PreviewViewModel.SoundscapeOrigin(entities, "construct.garage")); // not an env_soundscape
+        Assert.Null(PreviewViewModel.SoundscapeOrigin(entities, "construct.inside"));
+    }
 }

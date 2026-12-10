@@ -97,7 +97,7 @@ separados no preview; na engine, `S_AlterChannel` afeta só o primeiro encontrad
 3. **In game** — gerar o arquivo e o manifesto e usar comandos da engine por console. Comandos verificados no código:
    `soundscape_flush` (recarrega servidor e cliente), `cl_soundscape_flush`, `playsoundscape <nome> [raio]` (força o
    soundscape; posições viram 4 cantos a raio R do jogador), `stopsoundscape`, `cl_soundscape_printdebuginfo`, todos com
-   `FCVAR_CHEAT` (exigem `sv_cheats 1`). Botão **▶ In game**: envia `sv_cheats 1; soundscape_flush; playsoundscape <nome>` por
+   `FCVAR_CHEAT` (exigem `sv_cheats 1`). Botão **▶ In game**: envia `sv_cheats 1; cl_soundscape_flush; playsoundscape <nome>` (não `soundscape_flush`: o servidor responde com um `cl_soundscape_flush` num frame seguinte que desfaz o soundscape forçado; verificado no Garry's Mod) por
    `WM_COPYDATA` à janela `Valve001` (o caminho do Hammer: `sys_mainwind.cpp` → `Cbuf_AddText`; a classe existe nos engine.dll de TF2 e GMod).
    **Não testado contra um jogo rodando.**
 

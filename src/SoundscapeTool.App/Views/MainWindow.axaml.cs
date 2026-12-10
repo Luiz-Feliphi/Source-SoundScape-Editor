@@ -147,8 +147,9 @@ public partial class MainWindow : Window, IDialogs
 
     private void ApplyLayout()
     {
-        if (Vm is not { } vm)
+        if (Vm is not { } vm || _inAudioEditorSession)
         {
+            // The session owns the tracks; leaving it restores them from these same settings.
             return;
         }
 
@@ -168,11 +169,13 @@ public partial class MainWindow : Window, IDialogs
             return;
         }
 
-        SetTrack(BodyGrid.ColumnDefinitions[0], vm.ShowLeft, vm.Settings.LeftPanelWidth, w => vm.Settings.LeftPanelWidth = w);
-        SetTrack(BodyGrid.ColumnDefinitions[4], vm.ShowRight, vm.Settings.RightPanelWidth, w => vm.Settings.RightPanelWidth = w);
+        SetTrack(BodyGrid.ColumnDefinitions[0], vm.ShowLeft, vm.Settings.LeftPanelWidth, LeftPanelMin, w => vm.Settings.LeftPanelWidth = w);
+        SetTrack(BodyGrid.ColumnDefinitions[4], vm.ShowRight, vm.Settings.RightPanelWidth, RightPanelMin, w => vm.Settings.RightPanelWidth = w);
+        BodyGrid.ColumnDefinitions[2].MinWidth = EditorMin;
         BodyGrid.ColumnDefinitions[1].Width = new GridLength(vm.ShowLeft ? 6 : 0);
         BodyGrid.ColumnDefinitions[3].Width = new GridLength(vm.ShowRight ? 6 : 0);
         var bottom = CenterGrid.RowDefinitions[2];
+        bottom.MinHeight = vm.ShowBottom ? BottomPanelMin : 0;
         if (vm.ShowBottom)
         {
             if (bottom.Height.Value < 1)
@@ -193,8 +196,12 @@ public partial class MainWindow : Window, IDialogs
         CenterGrid.RowDefinitions[1].Height = new GridLength(vm.ShowBottom ? 6 : 0);
     }
 
-    private static void SetTrack(ColumnDefinition column, bool visible, double size, Action<double> remember)
+    // Below these the panels' own controls no longer fit and the splitters stop there.
+    private const double LeftPanelMin = 200, RightPanelMin = 260, EditorMin = 360, BottomPanelMin = 170;
+
+    private static void SetTrack(ColumnDefinition column, bool visible, double size, double minimum, Action<double> remember)
     {
+        column.MinWidth = visible ? minimum : 0;
         if (visible)
         {
             if (column.Width.Value < 1)
@@ -391,6 +398,9 @@ public partial class MainWindow : Window, IDialogs
             columns[2].Width = new GridLength(0);
             columns[3].Width = new GridLength(0);
             columns[4].Width = new GridLength(0);
+            // Without this the editor and properties kept their minimum widths and were drawn squeezed beside the audio editor.
+            columns[2].MinWidth = 0;
+            columns[4].MinWidth = 0;
         }
         else if (_inAudioEditorSession)
         {

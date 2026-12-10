@@ -1,4 +1,4 @@
-# LTS release audit — Soundscape Tool 1.0.8
+# LTS release audit — Soundscape Tool 1.0.9
 
 Audit date: 2026-12-09. Auditor: Claude Code (automated agent) working in the repository, with the tools available on the
 developer's machine. No human tester took part. Everything a person must check by eye or ear is marked **NOT VERIFIED**.
@@ -9,9 +9,9 @@ developer's machine. No human tester took part. Everything a person must check b
 
 | Item | Value |
 |---|---|
-| Version | 1.0.8 (raised from 1.0.7 by this audit; the four version files agree) |
+| Version | 1.0.9 (1.0.8 for the first audit pass, 1.0.9 for the follow-up fixes LTS-15 to LTS-17; the four version files agree) |
 | Branch | `refactorAPP` |
-| Base commit | `d4f68d9` (".gitignore"), above `72fe6b9` (v1.0.7). The audit changes are not committed yet. |
+| Base commit | `08985df` (v1.0.8, the first audit pass). The follow-up fixes (1.0.9) are not committed yet. |
 | Runtime | .NET 10 (`net10.0`), raised from `net8.0` by this audit. Self-contained, single-file, win-x64. |
 | SDK used | 10.0.404 |
 | UI | Avalonia 11.3.23, Fluent theme, AvaloniaEdit 11.4.1, Avalonia.Svg.Skia 11.3.0, CommunityToolkit.Mvvm 8.4.0 |
@@ -67,6 +67,10 @@ Each defect has a reproduction, a root cause, a fix, a regression test where one
 | LTS-12 | P3 (data integrity) | User rule presets were written in place, so a failed write could truncate the file | `File.WriteAllText` on the target | Write to a temporary file, then move it over | The existing `RuleToolsTests` pass |
 | LTS-13 | P3 | Unused `SoundscapeScript.Save` wrote in place | Dead code (the app saves through the atomic `ScriptDocument.Save`) | Removed | The build confirms it had no caller |
 | LTS-14 | P3 | An MP3 over about 357 MB overflowed a pre-allocation | `data.Length * 6` in `int` | Capped at 64 M samples | Review only (it would need a 357 MB fixture) |
+| LTS-15 | **P1** (integration) | "▶ In game" reported success but the game never played the soundscape | The command line sent `soundscape_flush`. The server answers it with a `cl_soundscape_flush` that the client runs on a later frame, and its `Init()` clears the forced soundscape that `playsoundscape` had just set | Send `cl_soundscape_flush` instead: it reloads the client scripts in the same frame, before `playsoundscape` | `GameConsoleTests` updated. In Garry's Mod (gm_construct, `-condebug`): old line → `CURRENT SOUNDSCAPE: 3 [construct.garage]`, no debug soundscape; new line → `PLAYING DEBUG SOUNDSCAPE: 2 [construct.lake]`, also starting from `sv_cheats 0` |
+| LTS-16 | P2 (accessibility) | 31 icon-only buttons, the soundscape tree and the rule list had no accessible name: screen readers read nothing, UI automation could not find them | Buttons had only a tooltip; rows had no name | `AutomationProperties.Name` from each tooltip; tree and rule rows named from the item (`ToString`) | UI Automation on the release build: tree row "soundscapes_coast.txt", rule row "RANDOM: 6 waves", "Play the selected soundscape" invoked and playback started |
+| LTS-17 | P3 | Uninstalling left an empty `HKCU\Software\Classes\.ssp` key | The `.ssp` registry entry only had `uninsdeletevalue` | Added `uninsdeletekeyifempty` | 1.0.9 installer: after a silent uninstall the `.ssp` key, the ProgID and the app folder are gone |
+| LTS-18 | P2 (layout) | Panels drew over each other (reported by the user with screenshots): in the Audio editor the rules editor stayed visible as a squeezed 360 px column; dragging the Audio editor's inner splitter put its waveform tools under the sound list; Properties could be dragged to 130 px and Audio preview to 50 px, with the controls overlapping | The editor column's `MinWidth` (360) beat the session's `Width = 0`; the Audio editor's minimums were on child controls, which splitters ignore, so children overflowed; the side and bottom tracks had no minimum; panels did not clip | The session also clears the minimums of the tracks it hides; minimums moved to the row and column definitions; Properties ≥ 260 px, left ≥ 200 px, Audio preview ≥ 170 px while shown (0 when hidden); the Audio editor scrolls sideways below 640 px; `Border.panel` clips | `Panels_saved_too_small_open_at_their_minimum_size` (new) and `The_audio_editor_tab_…takes_over_the_window` (now checks drawn widths): both fail without the fix and pass with it |
 
 **Severity of what remains:** 0 P0 and 0 P1. All P2 defects found are fixed. The open items are verification gaps and
 limitations, listed in [LTS_KNOWN_ISSUES.md](LTS_KNOWN_ISSUES.md).
@@ -123,59 +127,55 @@ including preview (LTS-07).
 | Core (model, validator, rules, history) | **Fully audited** | 79 tests; static review |
 | SourceFs (discovery, VPK, index, references, BSP) | **Fully audited** | Tests, real-install index, BSP fuzz and validation |
 | Audio (decoders, mixer, DSP, effects, writer) | **Partially audited** | Tests, fuzz, performance and finite-output checks. **Not listened to**; device output and glitches not measured. |
-| Preview (soundscape system, spatializer, mixers, map acoustics) | **Partially audited** | Tests against the engine source. **Not compared with the running game.** |
-| App (UI, settings, autosave, updater, console) | **Partially audited** | 103 headless UI tests, release smoke and relaunch tests, corrupted-config test, updater script run for real. **No hands-on human pass over every control.** No real update against a GitHub release, no installer. |
-| Installer (Inno Setup) | **Not audited** | Inno Setup 6 is not installed on the audit machine |
-| Clean-machine install | **Not audited** | No clean VM was available |
+| Preview (soundscape system, spatializer, mixers, map acoustics) | **Partially audited** | Tests against the engine source; 4 simulated hours over the whole corpus (END-01). "▶ In game" verified in Garry's Mod (GAME-01/02). **The local simulation was not compared with the game by ear.** |
+| App (UI, settings, autosave, updater, console) | **Partially audited** | 103 headless UI tests; release smoke and relaunch tests; corrupted config; real update from GitHub applied and relaunched (TEST-UPD-03..05); release build driven through UI Automation (UIA-01). **No hands-on human pass over every control.** |
+| Installer (Inno Setup) | **Fully audited** | Built from a commit (1.0.8) and from the 1.0.9 tree; silent install, start, uninstall; registry checked (TEST-REL-08/09) |
+| Clean-machine install | **Not audited** | No clean VM, and Windows Sandbox is not available here. The installed build loads no system .NET module |
 
 ## 8. Release decision
 
 **CONDITIONALLY APPROVED — RELEASE CANDIDATE**
 
-### Readiness: 79 %
+### Readiness: 87 %
 
 | Criterion | Weight | Score | Basis |
 |---|---:|---:|---|
-| Critical automated tests passing | 15 | 15 | 815 / 815 |
-| No unresolved P0 / P1 | 15 | 15 | 4 P1 found, 4 fixed and verified |
-| Data integrity verified | 10 | 9 | Atomic writes, backups and update rollback verified; a real update not run end to end |
-| Security audit | 10 | 8 | No open high risk; binaries unsigned; digest presence on real releases not confirmed |
-| Installation and startup | 10 | 5 | Portable zip verified; installer and clean-machine install not run |
-| Core workflows end to end | 15 | 8 | Headless UI tests plus release smoke; no hands-on human pass over every control |
+| Critical automated tests passing | 15 | 15 | 817 / 817 |
+| No unresolved P0 / P1 | 15 | 15 | 5 P1 found (LTS-01..04, LTS-15), all fixed and verified |
+| Data integrity verified | 10 | 10 | Atomic writes, backups, update rollback; a real GitHub update downloaded, hash-checked and applied (TEST-UPD-03..05) |
+| Security audit | 10 | 9 | No open high risk; digest present on real releases; binaries unsigned |
+| Installation and startup | 10 | 9 | Installer built, installed, started and uninstalled cleanly (TEST-REL-08/09); no clean VM |
+| Core workflows end to end | 15 | 9 | Headless UI tests, release smoke, UI Automation pass (UIA-01), in-game check; no full hands-on pass over every control; a layout defect (LTS-18) was found by the user, not by the audit |
 | Performance | 5 | 5 | Measured on real workloads (§6) |
-| Crash and freeze testing | 5 | 4 | Fuzzing and 12 launches; no endurance run of several hours |
-| Fidelity to the Source Engine | 10 | 5 | Ported from engine source and tested; never compared with the running game by ear or recording |
+| Crash and freeze testing | 5 | 4 | Fuzzing, 4 simulated hours (END-01), 32 minutes of the app (END-02); no clean 2-hour app run |
+| Fidelity to the Source Engine | 10 | 6 | Ported from engine source; "▶ In game" verified in Garry's Mod; the local simulation never compared with the game by ear |
 | Documentation | 5 | 5 | These five documents, plus the existing docs |
-| **Total** | **100** | **79** | |
+| **Total** | **100** | **87** | |
 
 ### Counts
 
-- Automated tests: **815 run, 815 passed, 0 failed.**
-- Audit tests run outside the suite: fuzzing (5,802 cases), performance and memory harnesses, 2 update-script runs and 14 release-exe runs. All passed after the fixes.
-- **NOT VERIFIED: 9 checks** (LTS_TEST_RESULTS §4).
-- Defects found: **P0 0 · P1 4 · P2 5 · P3 5.** All 14 fixed. Open defects: 0. Open limitations: see Known Issues.
+- Automated tests: **817 run, 817 passed, 0 failed.**
+- Audit tests outside the suite: fuzzing (5,802 cases), performance and memory harnesses, update runs against a real release,
+  installer runs, in-game runs, UI Automation, endurance. All passed after the fixes; END-02 is partial.
+- **NOT VERIFIED: 6 checks** (LTS_TEST_RESULTS §4: NV-02, NV-05, NV-06 partial, NV-07, NV-08, NV-09).
+- Defects found: **P0 0 · P1 5 · P2 7 · P3 6.** All 18 fixed. Open defects: 0.
 
 ### Why not "APPROVED — LTS READY"
 
-1. **The final build is not from a commit yet.** The audit fixes must be committed, and `publish.ps1` (which now refuses a dirty tree) run again, so the shipped binary matches a recorded commit.
-2. **The installer was not built or tested** (Inno Setup is missing), and the app was **not installed on a clean machine**.
-3. **The updater was not run end to end** against a real GitHub release. It now **refuses** a release without GitHub's SHA-256 digest. Confirm the next release asset shows a `digest` in the API before relying on in-app updates.
-4. **No hands-on human pass** over every control, drag and drop from Explorer, resizing, or a session of several hours.
-5. **Preview fidelity was never compared with the running game**, by ear or by recording. "Correct" in the audio docs means "matches the engine source".
+1. **The 1.0.9 build is not from a commit yet.** Commit, then run `./build/publish.ps1 -Version 1.0.9`, which refuses a dirty tree.
+2. **No hands-on human pass over every control.** The user found a layout defect (LTS-18) the automated tests missed, which
+   shows this gap is real.
+3. **No clean 2-hour run of the app**, and **no clean-machine install**.
+4. **The local preview was never compared with the game by ear.**
 
 ### Why not "REJECTED"
 
-- No P0 and no open P1.
-- Every defect found was fixed with evidence.
-- 815 / 815 tests pass.
-- The fuzzer finds no crash or hang.
-- Saves are atomic and back up what they replace.
-- The release build starts, persists its settings and exits cleanly.
+- No P0 and no open P1; every defect found was fixed with evidence and, where possible, a failing-then-passing test.
+- The installer, the updater (against a real release) and "▶ In game" (in a real game) were run for real.
+- Saves are atomic and back up what they replace; the fuzzer finds no crash or hang.
 
 ### To reach "APPROVED — LTS READY"
 
-1. Commit, then run `./build/publish.ps1 -Version 1.0.8` on the clean tree.
-2. Install Inno Setup 6 and build the installer. Install it on a clean Windows VM: start, create a soundscape, save, reopen, uninstall.
-3. Publish the release, check that the API shows a `digest` on the portable zip, and update a 1.0.7 install from inside the app.
-4. Do a hands-on pass with the checklist in [LTS_TEST_RESULTS.md](LTS_TEST_RESULTS.md) §4, and run the app for at least 2 hours with preview playing.
-5. Optional for LTS, required before claiming "plays like the game": record one soundscape in game and in the preview, and compare.
+1. Commit, then build with `./build/publish.ps1 -Version 1.0.9` on the clean tree.
+2. A person goes through the checklist in [LTS_TEST_RESULTS.md](LTS_TEST_RESULTS.md) §4, then leaves the app playing for 2 hours untouched.
+3. Optional before claiming "sounds like the game": record one soundscape in game and in the preview, and compare.

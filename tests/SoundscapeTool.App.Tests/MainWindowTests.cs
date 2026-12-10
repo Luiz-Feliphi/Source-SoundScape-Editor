@@ -181,6 +181,29 @@ public sealed class MainWindowTests
     private static TextEditor Editor(MainWindow window) => window.FindControl<TextEditor>("TextEditor")!;
 
     [AvaloniaFact]
+    public void Panels_saved_too_small_open_at_their_minimum_size()
+    {
+        var window = new MainWindow { Width = 1480, Height = 920 };
+        var vm = new MainViewModel(new FakeDialogs());
+        vm.Settings.RightPanelWidth = 130; // as saved after dragging Properties almost shut
+        vm.Settings.BottomPanelHeight = 50;
+        window.DataContext = vm;
+        window.Show();
+        vm.Initialize(new[] { CorpusFile("soundscapes_coast.txt") }, detectGames: false);
+        window.UpdateLayout();
+
+        var body = window.FindControl<Grid>("BodyGrid")!;
+        var center = window.FindControl<Grid>("CenterGrid")!;
+        Assert.True(body.ColumnDefinitions[4].ActualWidth >= 260, $"Properties {body.ColumnDefinitions[4].ActualWidth}");
+        Assert.True(center.RowDefinitions[2].ActualHeight >= 170, $"Audio preview {center.RowDefinitions[2].ActualHeight}");
+
+        vm.ShowRight = false; // hiding must still collapse the panel completely
+        window.UpdateLayout();
+        Assert.Equal(0, body.ColumnDefinitions[4].ActualWidth);
+        window.Close();
+    }
+
+    [AvaloniaFact]
     public void Window_opens_a_corpus_file_and_shows_its_rules()
     {
         string path = CorpusFile("soundscapes_2fort.txt");

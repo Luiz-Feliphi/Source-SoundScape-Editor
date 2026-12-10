@@ -28,6 +28,11 @@ public sealed class BspMap
     public const int ContentsSolid = 0x1;
     public const int ContentsWindow = 0x2;
     public const int ContentsMoveable = 0x4000;
+    public const int ContentsSlime = 0x10;
+    public const int ContentsWater = 0x20;
+
+    /// <summary><c>MASK_WATER</c>: what <c>AudioStateIsUnderwater</c> tests the view point against.</summary>
+    public const int MaskWater = ContentsWater | ContentsMoveable | ContentsSlime;
 
     /// <summary><c>MASK_BLOCK_AUDIO</c> (snd_dma.cpp): solid, moveable and window contents.</summary>
     public const int MaskBlockAudio = ContentsSolid | ContentsMoveable | ContentsWindow;
@@ -277,6 +282,29 @@ public sealed class BspMap
     }
 
     /// <summary>Traces a ray from <paramref name="start"/> to <paramref name="end"/> against world brushes whose contents match <paramref name="mask"/>.</summary>
+    /// <summary>
+    /// <c>CM_PointContents</c>: the contents of the leaf holding the point (world brushes only, no entities).
+    /// The point goes to the back child when it is behind a node's plane, to the front child otherwise.
+    /// </summary>
+    public int PointContents(Vector3 point)
+    {
+        if (_nodes.Length == 0)
+        {
+            return 0;
+        }
+
+        int num = 0;
+        for (int guard = 0; num >= 0 && guard <= _nodes.Length; guard++)
+        {
+            var node = _nodes[num];
+            var plane = _planes[node.Plane];
+            num = Vector3.Dot(plane.Normal, point) - plane.Dist < 0 ? node.Back : node.Front;
+        }
+
+        int leaf = -1 - num;
+        return num < 0 && leaf < _leafs.Length ? _leafs[leaf].Contents : 0;
+    }
+
     public BspTrace Trace(Vector3 start, Vector3 end, int mask = MaskBlockAudio)
     {
         lock (_brushChecked)

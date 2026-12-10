@@ -1,4 +1,4 @@
-# LTS test results — Soundscape Tool 1.0.8
+# LTS test results — Soundscape Tool 1.0.9
 
 Run on 2026-12-09, Windows 11 Pro (10.0.26300), .NET SDK 10.0.404, Release configuration unless noted.
 A test listed as PASS was executed and its output observed. **NOT VERIFIED means it was not executed.**
@@ -10,14 +10,14 @@ Command: `dotnet test SoundscapeTool.sln -c Release`. It was run on the final tr
 | Assembly | Executed | Passed | Failed | Skipped |
 |---|---:|---:|---:|---:|
 | `SoundscapeTool.Tests` (core, KeyValues, SourceFs, audio, preview) | 712 | 712 | 0 | 0 |
-| `SoundscapeTool.App.Tests` (headless Avalonia UI, view models, services) | 103 | 103 | 0 | 0 |
-| **Total** | **815** | **815** | **0** | **0** |
+| `SoundscapeTool.App.Tests` (headless Avalonia UI, view models, services) | 105 | 105 | 0 | 0 |
+| **Total** | **817** | **817** | **0** | **0** |
 
 Last output:
 
 ```
 Aprovado!  – Com falha: 0, Aprovado: 712, Ignorado: 0, Total: 712 - SoundscapeTool.Tests.dll (net10.0)
-Aprovado!  – Com falha: 0, Aprovado: 103, Ignorado: 0, Total: 103 - SoundscapeTool.App.Tests.dll (net10.0)
+Aprovado!  – Com falha: 0, Aprovado: 105, Ignorado: 0, Total: 105 - SoundscapeTool.App.Tests.dll (net10.0)
 ```
 
 ### Coverage by area (test methods; a theory counts once)
@@ -64,6 +64,15 @@ redistributed.
 | PERF-04 | Real BSPs: load plus 10,000 traces | Loads, no error | gm_construct 256 ms + 51 ms; gm_flatgrass 208 ms + 10 ms | PASS |
 | TEST-UPD-01 | Update script, normal copy (real PowerShell, temporary install) | New files in place, `portable.txt` kept | a=new, b=new, portable=keep | PASS |
 | TEST-UPD-02 | Update script with a locked target file (2 retries) | Install restored to the old version, not mixed | a=old, b=old, portable=keep | PASS |
+| TEST-UPD-03 | Real update download: `UpdateService.ParseRelease` on the GitHub API JSON of release v1.0.2 (as if the build were 1.0.1), then `DownloadAsync` | Offered from github.com with a SHA-256; download matches; zip extracted | Offered `v1.0.2`, digest `sha256:ee1dd34ba23e…`, host github.com; hash matched; extracted LICENSE, portable.txt, README.md, SoundscapeTool.exe, THIRD-PARTY-NOTICES.md | PASS |
+| TEST-UPD-04 | Same download with a wrong digest | Refused, nothing installed | `InvalidDataException`: "does not match the SHA-256 digest GitHub published for it; it was not installed." | PASS |
+| TEST-UPD-05 | Apply that real download with the app's own `BuildScript` over a temporary 1.0.8 portable install holding `data\settings.json` | Files replaced, `portable.txt` and `data\` kept, app started again from the install folder | Exe 1.0.8.0 → 1.0.2.0; `portable.txt` kept; `data\settings.json` unchanged; the updated exe started from the install folder with its window ("untitled-1.txt — Soundscape Tool"), then closed cleanly | PASS |
+| END-01 | Preview engine, 4 simulated hours: all 906 corpus soundscapes in turn (30 s each, 481 switches), real Garry's Mod sounds through the real `ClipCache`, mixer pulled block by block | Finite output, bounded voices and memory | 14 s wall time; voices ≤ 12; output always finite; heap 34 → 228 MB, flat over the last hour; that growth is the clip cache (886 decoded clips, 210 MB, under its 768 MB cap) | PASS |
+| END-02 | Release build of the app with preview playing (volume 0), sampled every minute: memory, handles, threads, responding, playing | Responding throughout, preview never stops, no runaway growth | 32 minutes, then the window was closed by the user, who also used it during the run (opened a sound in the Audio editor, resized panels). Responding 32/32 samples, playing 32/32. Working set 168–461 MB; the rise followed the user loading audio, and handles stayed 1,100–1,200. Not a clean 2-hour run | PARTIAL |
+| MAP-01 | `SoundscapeOrigin` on the real gm_construct.bsp | Each soundscape of the map is found at its env_soundscape | 19 env_soundscape entities; construct.outside, .inside, .lake and .garage all found | PASS |
+| GAME-01 | "▶ In game" against Garry's Mod running gm_construct (windowed, `-condebug`), using the app's `GameConsole` (Valve001 window, WM_COPYDATA) | The game plays the requested soundscape | Before LTS-15: commands accepted, but `cl_soundscape_printdebuginfo` showed only `CURRENT SOUNDSCAPE: 3 [construct.garage]`. After: `PLAYING DEBUG SOUNDSCAPE: 2 [construct.lake]` | PASS (after fix) |
+| GAME-02 | Same, starting from `sv_cheats 0` | `sv_cheats 1` in the line enables the cheat commands | `sv_cheats` changed 0 → 1, then `PLAYING DEBUG SOUNDSCAPE: 1 [construct.inside]` | PASS |
+| UIA-01 | Release build driven through Windows UI Automation: read the soundscape tree, select a soundscape, invoke "Play the selected soundscape" | Rows and buttons have names; preview starts | Tree row "soundscapes_coast.txt", rule row "RANDOM: 6 waves"; after Play, "Pause" became enabled (preview playing). Before LTS-16, rows had no name and Play could not be found by name | PASS (after fix) |
 | DEP-01 | `dotnet list package --vulnerable --include-transitive` | None | None in any project | PASS |
 
 ## 3. Release build tests
@@ -76,20 +85,22 @@ redistributed.
 | TEST-REL-04 | Start the release exe from an empty folder; check; close; run again (2 runs) | Window, responding, exit 0, settings in `data\` | Window in 2.8 s and 2.4 s, responding, exit 0; `data\settings.json`, `installations.json`, `cache\index-*.json` created | PASS |
 | TEST-REL-05 | Start with a broken `settings.json` and `installations.json` | Starts; damaged files kept | Started and responded, exit 0; `installations.json.bad` kept; after LTS-11, `settings.json.bad` holds the original text | PASS |
 | TEST-REL-06 | Open and close 10 times in a row | All clean | 10 / 10: window in 2.3–2.6 s, responding, exit 0, no stray process | PASS |
+| TEST-REL-08 | 1.0.8 installer (Inno Setup 6.7.3), built by `publish.ps1` from commit `08985df`: silent per-user install, start, uninstall | Installs, starts with a file argument, uninstalls cleanly | Install exit 0; uninstall entry, `.ssp` association and Start Menu shortcut created; started with `soundscapes_coast.txt` in 5.9 s and responded; no module loaded from `Program Files\dotnet` (self-contained); exit 0; uninstall exit 0 removed the folder, the uninstall entry, the ProgID and the shortcut. An empty `.ssp` key stayed (LTS-17) | PASS with LTS-17 |
+| TEST-REL-09 | 1.0.9 installer: install, then uninstall | No registry residue | Install exit 0, version 1.0.9; uninstall exit 0; `.ssp` key, ProgID and app folder gone | PASS |
 | TEST-REL-07 | Machine-specific paths in `src/` | None | No user, OneDrive or development paths; the Steam root is found at run time | PASS |
 
 ## 4. NOT VERIFIED
 
 | ID | Check | Why it was not run | How to run it |
 |---|---|---|---|
-| NV-01 | Installer build, install and uninstall | Inno Setup 6 is not installed on the audit machine | Install Inno Setup 6, run `publish.ps1`, then install, start and uninstall |
-| NV-02 | Install on a clean Windows machine | No clean VM available | A fresh Windows 10/11 VM with no .NET installed: unzip, start, create, save, reopen |
-| NV-03 | In-app update end to end (check, download, hash, apply, relaunch) | Needs a published release newer than the build | Publish 1.0.8; update a 1.0.7 install from Help › Check for updates |
-| NV-04 | That GitHub release assets carry a `digest` | GitHub API rate limit for this IP; `gh` not installed | `gh api repos/<owner>/<repo>/releases/latest --jq '.assets[].digest'` |
+| NV-01 | ~~Installer build, install and uninstall~~ | **Now verified:** TEST-REL-08, TEST-REL-09 | — |
+| NV-02 | Install on a clean Windows machine | Windows Sandbox is not available on this machine and there is no VM. **Partly covered:** the installed app loaded no module from a system .NET (TEST-REL-08) | A fresh Windows 10/11 VM with no .NET installed: install, start, create, save, reopen |
+| NV-03 | ~~In-app update end to end~~ | **Now verified** against the real v1.0.2 release: TEST-UPD-03 to 05. Not run: the "Check for updates" click itself in the UI, because no release newer than this build exists | After publishing 1.0.9, update a 1.0.8 install from Help › Check for updates |
+| NV-04 | ~~GitHub release assets carry a `digest`~~ | **Now verified:** v1.0.2, v1.0.0 and the beta release all carry `sha256:` digests on github.com assets | — |
 | NV-05 | Hands-on pass over every menu, button, slider, context menu, shortcut, drag and drop from Explorer and the Asset Browser, and continuous resizing | Headless tests cover part of it; no human pass | Use the checklist below |
-| NV-06 | Endurance: 2 hours or more with preview playing and editing | Not run | Watch memory in Task Manager; expect a flat working set |
+| NV-06 | Endurance: 2 hours or more with preview playing and editing | **Partly run:** END-01 (4 simulated hours, engine) and END-02 (32 minutes, app, with the user interacting). No clean 2-hour run of the app | Leave the app playing for 2 hours untouched; expect a flat working set |
 | NV-07 | Audio output by ear: glitches, device change, sample-rate change | No listening in this audit | Play long soundscapes; unplug or switch the output device |
-| NV-08 | Preview against the running game; the "▶ In game" button | No game running | Start the game on a local map; record the same soundscape in game and in the preview |
+| NV-08 | Preview compared with the running game by ear or recording | Not done. **The "▶ In game" button is now verified** (GAME-01, GAME-02) | Record the same soundscape in game and in the preview and compare |
 | NV-09 | LTS-07 (preview off the UI thread) measured in the UI | There is no UI-timing harness | Select 5 minutes or more, turn on Preview, apply Noise reduction: the window must keep responding |
 
 ### Hands-on checklist for NV-05

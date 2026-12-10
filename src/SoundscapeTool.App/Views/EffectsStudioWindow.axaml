@@ -50,7 +50,7 @@
                     <Button Classes="tool" Content="▲" FontSize="9" ToolTip.Tip="Move up" Command="{ReflectionBinding $parent[ListBox].DataContext.MoveSourceUpCommand}" CommandParameter="{Binding}" />
                     <Button Classes="tool" Content="▼" FontSize="9" ToolTip.Tip="Move down" Command="{ReflectionBinding $parent[ListBox].DataContext.MoveSourceDownCommand}" CommandParameter="{Binding}" />
                     <Button Classes="tool" Content="Load" FontSize="10.5" ToolTip.Tip="Load into the Audio editor: Before plays it, After and Apply process it" Command="{ReflectionBinding $parent[ListBox].DataContext.UseSourceCommand}" CommandParameter="{Binding}" />
-                    <Button Classes="tool" ToolTip.Tip="Remove from the list (the file is not touched)" Command="{ReflectionBinding $parent[ListBox].DataContext.RemoveSourceCommand}" CommandParameter="{Binding}"><PathIcon Data="{StaticResource IconDelete}" /></Button>
+                    <Button AutomationProperties.Name="Remove from the list" Classes="tool" ToolTip.Tip="Remove from the list (the file is not touched)" Command="{ReflectionBinding $parent[ListBox].DataContext.RemoveSourceCommand}" CommandParameter="{Binding}"><PathIcon Data="{StaticResource IconDelete}" /></Button>
                   </StackPanel>
                   <TextBlock Grid.Row="2" Grid.ColumnSpan="2" Text="{Binding Origin}" Classes="muted" FontSize="10" TextTrimming="CharacterEllipsis" />
                 </Grid>
@@ -105,13 +105,13 @@
           <DockPanel>
             <StackPanel DockPanel.Dock="Bottom" Spacing="6" Margin="0,8,0,0">
               <WrapPanel>
-                <Button Classes="tool" Command="{Binding PlayOriginalCommand}" ToolTip.Tip="Before: the selection (or 10 s from the cursor) as it is now" Margin="0,0,4,4">
+                <Button AutomationProperties.Name="Before" Classes="tool" Command="{Binding PlayOriginalCommand}" ToolTip.Tip="Before: the selection (or 10 s from the cursor) as it is now" Margin="0,0,4,4">
                   <StackPanel Orientation="Horizontal" Spacing="4"><PathIcon Data="{StaticResource IconPlay}" /><TextBlock Text="Before" /></StackPanel>
                 </Button>
-                <Button Classes="tool" Command="{Binding PreviewCommand}" ToolTip.Tip="After: the same audio through this effect. Nothing is changed." Margin="0,0,4,4">
+                <Button AutomationProperties.Name="After" Classes="tool" Command="{Binding PreviewCommand}" ToolTip.Tip="After: the same audio through this effect. Nothing is changed." Margin="0,0,4,4">
                   <StackPanel Orientation="Horizontal" Spacing="4"><PathIcon Data="{StaticResource IconPlay}" Foreground="{StaticResource AccentBrush}" /><TextBlock Text="After" /></StackPanel>
                 </Button>
-                <Button Classes="tool" Command="{Binding StopPreviewCommand}" ToolTip.Tip="Stop" Margin="0,0,4,4"><PathIcon Data="{StaticResource IconStop}" /></Button>
+                <Button AutomationProperties.Name="Stop" Classes="tool" Command="{Binding StopPreviewCommand}" ToolTip.Tip="Stop" Margin="0,0,4,4"><PathIcon Data="{StaticResource IconStop}" /></Button>
                 <CheckBox IsChecked="{Binding LivePreview}" Content="Live" ToolTip.Tip="While After is playing, every change renders and restarts it" Margin="4,0,0,4" />
               </WrapPanel>
               <WrapPanel>
@@ -177,7 +177,7 @@
                         <Button Classes="tool" Content="◀" ToolTip.Tip="Earlier in the chain" Command="{ReflectionBinding $parent[ItemsControl].DataContext.MoveChainItemUpCommand}" CommandParameter="{Binding}" />
                         <Button Classes="tool" Content="▶" ToolTip.Tip="Later in the chain" Command="{ReflectionBinding $parent[ItemsControl].DataContext.MoveChainItemDownCommand}" CommandParameter="{Binding}" />
                         <Button Classes="tool" Content="Edit" FontSize="11" ToolTip.Tip="Load these settings above" Command="{ReflectionBinding $parent[ItemsControl].DataContext.EditChainItemCommand}" CommandParameter="{Binding}" />
-                        <Button Classes="tool" ToolTip.Tip="Remove from the chain" Command="{ReflectionBinding $parent[ItemsControl].DataContext.RemoveChainItemCommand}" CommandParameter="{Binding}"><PathIcon Data="{StaticResource IconDelete}" /></Button>
+                        <Button AutomationProperties.Name="Remove from the chain" Classes="tool" ToolTip.Tip="Remove from the chain" Command="{ReflectionBinding $parent[ItemsControl].DataContext.RemoveChainItemCommand}" CommandParameter="{Binding}"><PathIcon Data="{StaticResource IconDelete}" /></Button>
                       </StackPanel>
                     </StackPanel>
                   </Border>

@@ -2,7 +2,7 @@
 ; Installs per user (no administrator rights). Registers only its own .ssp (SoundScapeProgress) files; never .txt.
 
 #ifndef AppVersion
-  #define AppVersion "1.0.8"
+  #define AppVersion "1.0.9"
 #endif
 #ifndef PublishDir
   #define PublishDir "..\artifacts\publish-win-x64"
@@ -34,7 +34,7 @@ WizardStyle=modern
 ChangesAssociations=yes
 
 [Registry]
-Root: HKA; Subkey: "Software\Classes\.ssp"; ValueType: string; ValueName: ""; ValueData: "SoundscapeTool.Progress"; Flags: uninsdeletevalue
+Root: HKA; Subkey: "Software\Classes\.ssp"; ValueType: string; ValueName: ""; ValueData: "SoundscapeTool.Progress"; Flags: uninsdeletevalue uninsdeletekeyifempty
 Root: HKA; Subkey: "Software\Classes\SoundscapeTool.Progress"; ValueType: string; ValueName: ""; ValueData: "SoundScapeProgress"; Flags: uninsdeletekey
 Root: HKA; Subkey: "Software\Classes\SoundscapeTool.Progress\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: """{app}\SoundscapeTool.exe"",0"
 Root: HKA; Subkey: "Software\Classes\SoundscapeTool.Progress\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\SoundscapeTool.exe"" ""%1"""

@@ -25,6 +25,9 @@ public sealed partial class DocumentItem : ObservableObject
 
     public string Title => Document.FileName;
 
+    /// <summary>What a screen reader announces for the tree item (the container's automation name comes from ToString).</summary>
+    public override string ToString() => Title;
+
     /// <summary>Unsaved changes: the tree shows a dot after the file name, like VS Code's modified marker.</summary>
     public bool IsDirty => Document.IsDirty;
 
@@ -71,6 +74,8 @@ public sealed partial class SoundscapeItem : ObservableObject
     public Soundscape Soundscape { get; }
 
     public string Name => Soundscape.Name;
+
+    public override string ToString() => $"{Name}, {Summary}";
 
     public string Summary => SummaryOf(Soundscape);
 
@@ -177,6 +182,8 @@ public sealed partial class RuleViewModel : ObservableObject
     public int Index { get; }
 
     public string Title => TitleOf(Rule);
+
+    public override string ToString() => $"{Kind}: {Title}";
 
     public string Kind => Rule switch
     {

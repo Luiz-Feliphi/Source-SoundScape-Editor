@@ -59,9 +59,13 @@ public static class GameConsole
         }
     }
 
-    /// <summary>Reload the soundscape scripts from disk and force one; playsoundscape and stopsoundscape are FCVAR_CHEAT, hence sv_cheats 1.</summary>
+    /// <summary>
+    /// Reload the client's soundscape scripts from disk and force one (playsoundscape, cl_soundscape_flush and stopsoundscape are
+    /// FCVAR_CHEAT, hence sv_cheats 1). Not soundscape_flush: the server answers it with a cl_soundscape_flush run on a later frame,
+    /// whose Init() clears the forced soundscape again (checked in Garry's Mod: the old line never played).
+    /// </summary>
     public static string PlayCommands(string soundscape) =>
-        $"sv_cheats 1; soundscape_flush; playsoundscape \"{soundscape.Replace("\"", string.Empty)}\"";
+        $"sv_cheats 1; cl_soundscape_flush; playsoundscape \"{soundscape.Replace("\"", string.Empty)}\"";
 
     public const string StopCommands = "stopsoundscape";
 
