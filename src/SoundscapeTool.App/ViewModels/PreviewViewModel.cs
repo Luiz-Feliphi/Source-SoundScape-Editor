@@ -133,6 +133,19 @@ public sealed partial class PreviewViewModel : ObservableObject, IDisposable
         {
             Status = "Underwater is not heard: the active game has no dsp_presets.txt, so dsp_water cannot be rendered.";
         }
+
+        SyncUnderwaterAmbience();
+    }
+
+    // Player.AmbientUnderWater plays while the listener is underwater and the preview runs, as the client does in game.
+    private void SyncUnderwaterAmbience()
+    {
+        if (!_main.Audio.SetUnderwaterAmbience(Underwater && IsPlaying) && Underwater && IsPlaying)
+        {
+            Status = _main.Audio.UnderwaterSound is null
+                ? "The active game's sound scripts define no Player.AmbientUnderWater: only dsp_water is heard."
+                : $"Player.AmbientUnderWater could not be played: {_main.Audio.UnderwaterSound.Wave} was not found.";
+        }
     }
 
     /// <summary>The <c>dsp_water</c> console variable (game default 14): the preset run over the whole mix while underwater.</summary>
@@ -611,6 +624,7 @@ public sealed partial class PreviewViewModel : ObservableObject, IDisposable
         _audio.Pause(); // otherwise the device keeps pulling silent samples, and the mixer clock keeps ticking
         IsPlaying = false;
         IsPaused = false;
+        SyncUnderwaterAmbience();
         _timer.Stop();
         Poll();
         ActiveSounds.Clear();
@@ -725,6 +739,7 @@ public sealed partial class PreviewViewModel : ObservableObject, IDisposable
         _audio.Resume();
         IsPlaying = true;
         IsPaused = false;
+        SyncUnderwaterAmbience();
         PlayingName = soundscape.Name;
         int missing = loaded.Count(r => !r.Ok);
         Status = $"Playing {soundscape.Name} · {listener.Name} · {ActiveProfile.Name}" + (missing > 0 ? $" · {missing} file(s) could not be loaded (see log)" : string.Empty);

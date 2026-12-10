@@ -1,4 +1,4 @@
-# Soundscape Tool 1.1.0 — release notes (LTS candidate)
+# Soundscape Tool 1.1.1 — release notes (LTS candidate)
 
 Status: **release candidate** (see [LTS_RELEASE_AUDIT.md](LTS_RELEASE_AUDIT.md)).
 
@@ -8,6 +8,20 @@ Status: **release candidate** (see [LTS_RELEASE_AUDIT.md](LTS_RELEASE_AUDIT.md))
   and the `dsp 1` automatic room against the map's brushes, and the listener starts at `info_player_start`.
 - **dsp_facingaway** setting. Stereo `<` waves crossfade between their front and rear takes, as the engine does.
 - Sound mixers (`soundmixers.txt`), every DSP processor of the engine, a seed for replayable previews, and "▶ In game".
+
+## Changes in 1.1.1
+
+### Added
+- **Underwater sounds like the game.** Besides `dsp_water`, the preview now plays the game's `Player.AmbientUnderWater`
+  (read from its sound scripts) while the listener is underwater, as the game client does. The volume pulsing of
+  `dsp_water` 14 is the engine's own (its AMP stage alternates the gain 10 times a second).
+- **Better "Find sounds".** Loudness is measured as 10 ms RMS with hysteresis, so a sound that hovers near the threshold is no
+  longer chopped; cuts follow the attack and the tail and land on zero crossings; "Split sounds that touch" separates sounds
+  with little or no silence between them; "Auto threshold" sets the silence level from the recording's own noise floor.
+
+### Fixed
+- The Audio editor's right panel no longer stretches across the window.
+- The `dsp_water` and `dsp_facingaway` fields have the compact toolbar height.
 
 ## Changes in 1.1.0
 

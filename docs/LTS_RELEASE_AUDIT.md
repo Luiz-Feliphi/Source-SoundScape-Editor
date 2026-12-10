@@ -1,4 +1,4 @@
-# LTS release audit — Soundscape Tool 1.1.0
+# LTS release audit — Soundscape Tool 1.1.1
 
 Audit date: 2026-12-09. Auditor: Claude Code (automated agent) working in the repository, with the tools available on the
 developer's machine. No human tester took part. Everything a person must check by eye or ear is marked **NOT VERIFIED**.
@@ -11,7 +11,7 @@ developer's machine. No human tester took part. Everything a person must check b
 |---|---|
 | Version | 1.0.9 (1.0.8 for the first audit pass, 1.0.9 for the follow-up fixes LTS-15 to LTS-17; the four version files agree) |
 | Branch | `refactorAPP` |
-| Commit | 1.1.0 not committed yet. The last build made from a clean commit is 1.0.9 (`c4dc6c7`) |
+| Commit | v1.1.1 not committed yet. The last verified build is 1.1.0 from `65ad40d` on a clean tree (ProductVersion `1.1.0+65ad40d…`); 1.1.1 needs its own build |
 | Runtime | .NET 10 (`net10.0`), raised from `net8.0` by this audit. Self-contained, single-file, win-x64. |
 | SDK used | 10.0.404 |
 | UI | Avalonia 11.3.23, Fluent theme, AvaloniaEdit 11.4.1, Avalonia.Svg.Skia 11.3.0, CommunityToolkit.Mvvm 8.4.0 |
@@ -70,9 +70,12 @@ Each defect has a reproduction, a root cause, a fix, a regression test where one
 | LTS-15 | **P1** (integration) | "▶ In game" reported success but the game never played the soundscape | The command line sent `soundscape_flush`. The server answers it with a `cl_soundscape_flush` that the client runs on a later frame, and its `Init()` clears the forced soundscape that `playsoundscape` had just set | Send `cl_soundscape_flush` instead: it reloads the client scripts in the same frame, before `playsoundscape` | `GameConsoleTests` updated. In Garry's Mod (gm_construct, `-condebug`): old line → `CURRENT SOUNDSCAPE: 3 [construct.garage]`, no debug soundscape; new line → `PLAYING DEBUG SOUNDSCAPE: 2 [construct.lake]`, also starting from `sv_cheats 0` |
 | LTS-16 | P2 (accessibility) | 31 icon-only buttons, the soundscape tree and the rule list had no accessible name: screen readers read nothing, UI automation could not find them | Buttons had only a tooltip; rows had no name | `AutomationProperties.Name` from each tooltip; tree and rule rows named from the item (`ToString`) | UI Automation on the release build: tree row "soundscapes_coast.txt", rule row "RANDOM: 6 waves", "Play the selected soundscape" invoked and playback started |
 | LTS-17 | P3 | Uninstalling left an empty `HKCU\Software\Classes\.ssp` key | The `.ssp` registry entry only had `uninsdeletevalue` | Added `uninsdeletekeyifempty` | 1.0.9 installer: after a silent uninstall the `.ssp` key, the ProgID and the app folder are gone |
-| LTS-18 | P2 (layout) | Panels drew over each other (reported by the user with screenshots): in the Audio editor the rules editor stayed visible as a squeezed 360 px column; dragging the Audio editor's inner splitter put its waveform tools under the sound list; Properties could be dragged to 130 px and Audio preview to 50 px, with the controls overlapping | The editor column's `MinWidth` (360) beat the session's `Width = 0`; the Audio editor's minimums were on child controls, which splitters ignore, so children overflowed; the side and bottom tracks had no minimum; panels did not clip | The session also clears the minimums of the tracks it hides; minimums moved to the row and column definitions; Properties ≥ 260 px, left ≥ 200 px, Audio preview ≥ 170 px while shown (0 when hidden); the Audio editor scrolls sideways below 640 px; `Border.panel` clips | `Panels_saved_too_small_open_at_their_minimum_size` (new) and `The_audio_editor_tab_…takes_over_the_window` (now checks drawn widths): both fail without the fix and pass with it |
+| LTS-18 | P2 (layout) | Panels drew over each other (reported by the user with screenshots): in the Audio editor the rules editor stayed visible as a squeezed 360 px column; dragging the Audio editor's inner splitter put its waveform tools under the sound list; Properties could be dragged to 130 px and Audio preview to 50 px, with the controls overlapping | The editor column's `MinWidth` (360) beat the session's `Width = 0`; the Audio editor's minimums were on child controls, which splitters ignore, so children overflowed; the side and bottom tracks had no minimum; panels did not clip | The session also clears the minimums of the tracks it hides; minimums moved to the row and column definitions; Properties ≥ 260 px, left ≥ 200 px, Audio preview ≥ 170 px while shown (0 when hidden); `Border.panel` clips (the sideways scroller added here caused LTS-23 and was removed) | `Panels_saved_too_small_open_at_their_minimum_size` (new) and `The_audio_editor_tab_…takes_over_the_window` (now checks drawn widths): both fail without the fix and pass with it |
 | LTS-19 | P3 (layout) | In a narrow editor column the rule card drew its title under the preview controls ("Random (engine)" over "6 waves"; reported by the user) | The controls column is sized to its content, so the title column got 0 px and its text overflowed | A container query moves the controls to a second line below 600 px of card width; the title area clips | `A_narrow_rule_card_puts_its_preview_controls_on_a_second_line_instead_of_over_the_title`: fails without the fix, passes with it |
 | LTS-20 | P3 (UI) | The "NEW" tags showed only as a thin red line (reported by the user) | The tag hangs over the control's corner, and the adorner layer clips adorners to the adorned control by default | `AdornerLayer.SetIsClipEnabled(tag, false)` | `New_badge…` test now asserts the tag is not clipped (fails without the fix) |
+| LTS-21 | P2 (preview fidelity) | Underwater in the preview did not sound like the game (reported by the user) | The preview ran `dsp_water` only. In the game the client also starts the game sound `Player.AmbientUnderWater` in `CBasePlayer::SetPlayerUnderwater(true)` (baseplayer_shared.cpp) and stops it when the player comes up; in Garry's Mod that is `ambient/water/underwater.wav` (looped), volume 0.22, from the player. The volume pulsing that remains is the engine's own: preset 14 has `AMP … modrate 10 moddepth 0.6 modglide 80`, which `AMP_GetNext` turns into a gain alternating between 1.0 and 0.4 every 0.1 s with an 80 ms glide; our AMP and RVA match `AMP_Params` / `RVA_Alloc` line by line | The game's sound scripts are read through `game_sounds_manifest.txt` (`GameService.ReadGameSound`) and that sound loops through the mix while the listener is underwater and the preview plays | `The_underwater_ambience_comes_from_the_game_sound_scripts`; the GMod definition and the loop point of the real wave were read from the game's VPK |
+| LTS-22 | P3 (layout) | The `dsp_water` and `dsp_facingaway` fields were much taller than the rest of the toolbar (reported by the user) | The default `NumericUpDown` height and padding | The compact size the Properties panel uses (28 px, no minimum height, 6 px padding) | Not covered by a test; not seen on screen |
+| LTS-23 | P2 (layout) | In the Audio editor the right panel stretched across the window (reported by the user) | The sideways `ScrollViewer` added for LTS-18 measured the editor with infinite width, so the side panel took the width of its widest text (the Name prefix) | Scroller and `MinWidth=640` removed; the track minimums of LTS-18 stay | `A_long_name_prefix_does_not_stretch_the_audio_editor_side_panel`: side panel ≤ 340 px and waveform > 600 px with a very long prefix |
 
 **Severity of what remains:** 0 P0 and 0 P1. All P2 defects found are fixed. The open items are verification gaps and
 limitations, listed in [LTS_KNOWN_ISSUES.md](LTS_KNOWN_ISSUES.md).
@@ -147,7 +150,7 @@ including preview (LTS-07).
 | Data integrity verified | 10 | 10 | Atomic writes, backups, update rollback; a real GitHub update downloaded, hash-checked and applied (TEST-UPD-03..05) |
 | Security audit | 10 | 9 | No open high risk; digest present on real releases; binaries unsigned |
 | Installation and startup | 10 | 9 | Installer built, installed, started and uninstalled cleanly (TEST-REL-08/09); no clean VM |
-| Core workflows end to end | 15 | 9 | Headless UI tests, release smoke, UI Automation pass (UIA-01), in-game check; no full hands-on pass over every control; three UI defects (LTS-18 to LTS-20) were found by the user, not by the audit |
+| Core workflows end to end | 15 | 9 | Headless UI tests, release smoke, UI Automation pass (UIA-01), in-game check; no full hands-on pass over every control; five UI and preview defects (LTS-18 to LTS-23, except LTS-21 which is preview fidelity) were found by the user, not by the audit |
 | Performance | 5 | 5 | Measured on real workloads (§6) |
 | Crash and freeze testing | 5 | 4 | Fuzzing, 4 simulated hours (END-01), 32 minutes of the app (END-02); no clean 2-hour app run |
 | Fidelity to the Source Engine | 10 | 6 | Ported from engine source; "▶ In game" verified in Garry's Mod; the local simulation never compared with the game by ear |
@@ -156,11 +159,11 @@ including preview (LTS-07).
 
 ### Counts
 
-- Automated tests: **819 run, 819 passed, 0 failed.**
+- Automated tests: **824 run, 824 passed, 0 failed.**
 - Audit tests outside the suite: fuzzing (5,802 cases), performance and memory harnesses, update runs against a real release,
   installer runs, in-game runs, UI Automation, endurance. All passed after the fixes; END-02 is partial.
 - **NOT VERIFIED: 6 checks** (LTS_TEST_RESULTS §4: NV-02, NV-05, NV-06 partial, NV-07, NV-08, NV-09).
-- Defects found: **P0 0 · P1 5 · P2 7 · P3 8.** All 20 fixed. Open defects: 0.
+- Defects found: **P0 0 · P1 5 · P2 9 · P3 9.** All 23 fixed. Open defects: 0.
 
 ### Why not "APPROVED — LTS READY"
 

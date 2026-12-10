@@ -51,6 +51,10 @@ public sealed partial class AudioEditorViewModel : ObservableObject
     [ObservableProperty]
     private double _minSound = 0.1;
 
+    /// <summary>Find sounds also splits sounds that touch, at a dip at least 10 dB under both sides.</summary>
+    [ObservableProperty]
+    private bool _splitTouching = true;
+
     [ObservableProperty]
     private AudioSegmentViewModel? _selectedSegment;
 

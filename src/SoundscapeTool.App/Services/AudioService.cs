@@ -163,6 +163,44 @@ public sealed class AudioService : IDisposable
 
     public bool IsFilePlaying => _fileVoice is { Finished: false };
 
+    private Voice? _underwaterVoice;
+
+    /// <summary>The active game's <c>Player.AmbientUnderWater</c>, or null when its scripts do not define one.</summary>
+    public GameSound? UnderwaterSound { get; set; }
+
+    /// <summary>
+    /// The sound the game client starts in <c>CBasePlayer::SetPlayerUnderwater(true)</c> and stops when the player comes up
+    /// (baseplayer_shared.cpp): emitted by the player itself, so it is centred and at full distance gain, and it goes
+    /// through dsp_water with the rest of the mix. Returns false when the game has no such sound or its wave is missing.
+    /// </summary>
+    public bool SetUnderwaterAmbience(bool on)
+    {
+        if (!on || UnderwaterSound is not { } sound)
+        {
+            if (_underwaterVoice is not null && _output is not null)
+            {
+                _output.Mixer.Stop(_underwaterVoice);
+            }
+
+            _underwaterVoice = null;
+            return !on;
+        }
+
+        if (_underwaterVoice is { Finished: false })
+        {
+            return true;
+        }
+
+        if (Clips.Load(sound.Wave).Clip is not { } clip || !EnsureOpen())
+        {
+            return false;
+        }
+
+        var (l, r) = EngineSpatializer.Compute(sound.Volume, 0, 0, 0, fromPlayer: true, omni: false);
+        _underwaterVoice = _output!.Mixer.Play(clip, l, r, 100, tag: "underwater");
+        return true;
+    }
+
     public double FilePosition => _fileVoice?.PositionSeconds ?? 0;
 
     public void Dispose()

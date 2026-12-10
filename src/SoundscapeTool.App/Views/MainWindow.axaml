@@ -317,10 +317,8 @@
           </TabItem>
 
           <TabItem Header="Audio editor">
-            <!-- Narrower than its tools need: scroll sideways instead of drawing the columns over each other. -->
-            <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
             <Grid x:Name="AudioDropZone" DragDrop.AllowDrop="True" Background="Transparent" DataContext="{Binding AudioEditor}" x:DataType="vm:AudioEditorViewModel" Margin="8"
-                  RowDefinitions="Auto,*,Auto" MinWidth="640">
+                  RowDefinitions="Auto,*,Auto">
 
               <!-- ===== toolbar: file, history, clipboard, editing, transport, zoom, level ===== -->
               <WrapPanel Grid.Row="0" Margin="0,0,0,6" VerticalAlignment="Center">
@@ -486,7 +484,12 @@
                             <Slider Grid.Column="1" Value="{Binding MinSound}" Minimum="0.01" Maximum="3" />
                             <TextBlock Grid.Column="2" Text="{Binding MinSound, StringFormat='{}{0:0.00} s'}" HorizontalAlignment="Right" VerticalAlignment="Center" />
                           </Grid>
-                          <Button Content="Find sounds" Command="{Binding FindSoundsCommand}" HorizontalAlignment="Left" ToolTip.Tip="Replaces the list of sounds with the stretches louder than the threshold (undo brings the old list back)" />
+                          <CheckBox Content="Split sounds that touch" IsChecked="{Binding SplitTouching}" c:NewBadge.Feature="1.1.1/find-sounds"
+                                    ToolTip.Tip="Also cuts where the level dips at least 10 dB between two louder parts (laughs, words, hits with little or no silence between them)" />
+                          <StackPanel Orientation="Horizontal" Spacing="6">
+                            <Button Content="Find sounds" Command="{Binding FindSoundsCommand}" ToolTip.Tip="Replaces the list of sounds with the stretches louder than the threshold (undo brings the old list back)" />
+                            <Button Content="Auto threshold" Command="{Binding AutoThresholdCommand}" ToolTip.Tip="Sets 'Silence below' from this recording's noise floor and loud parts" />
+                          </StackPanel>
                         </StackPanel>
                       </ScrollViewer>
                     </TabItem>
@@ -613,7 +616,6 @@
 
               <TextBlock Grid.Row="2" Text="{Binding Status}" Classes="muted" FontSize="11.5" TextWrapping="Wrap" Margin="0,6,0,0" />
             </Grid>
-            </ScrollViewer>
           </TabItem>
 
           <TabItem Header="Reference">
@@ -914,11 +916,11 @@
                           ToolTip.Tip="Sends 'stopsoundscape' to the running game" />
                   <CheckBox Content="Underwater" IsChecked="{Binding Underwater}" Margin="10,0,0,0"
                             ToolTip.Tip="Listener underwater: the dsp_water preset runs over the whole mix before dsp_player, as in MIX_PaintChannels. With a map loaded this follows the listener: it turns on when X/Y/Z is inside the map's water, as AudioStateIsUnderwater does in the game." />
-                  <NumericUpDown Value="{Binding WaterPreset}" Minimum="0" Maximum="200" Increment="1" FormatString="0" Width="44" ShowButtonSpinner="False" Margin="2,0,0,0"
+                  <NumericUpDown Value="{Binding WaterPreset}" Minimum="0" Maximum="200" Increment="1" FormatString="0" Width="44" ShowButtonSpinner="False" Margin="2,0,0,0" Height="28" MinHeight="0" Padding="6,0" VerticalAlignment="Center" VerticalContentAlignment="Center"
                                  AutomationProperties.Name="dsp_water" c:NewBadge.Feature="1.1.0/underwater"
                                  ToolTip.Tip="The game's dsp_water console variable: the dsp_presets.txt preset heard underwater (default 14, Water 1)." />
                   <TextBlock Text="dsp_facingaway" Classes="muted" VerticalAlignment="Center" Margin="10,0,4,0" />
-                  <NumericUpDown Value="{Binding FacingAway}" Minimum="0" Maximum="200" Increment="1" FormatString="0" Width="52" ShowButtonSpinner="False" AutomationProperties.Name="dsp_facingaway"
+                  <NumericUpDown Value="{Binding FacingAway}" Minimum="0" Maximum="200" Increment="1" FormatString="0" Width="52" ShowButtonSpinner="False" Height="28" MinHeight="0" Padding="6,0" VerticalAlignment="Center" VerticalContentAlignment="Center" AutomationProperties.Name="dsp_facingaway"
                                  c:NewBadge.Feature="1.0.7/facing-away"
                                  ToolTip.Tip="The game's dsp_facingaway console variable (default 0 = off). When set, directional sounds (wave prefixed with &lt;) facing away from the listener go through that dsp_presets.txt preset. Soundscape sounds come from the world, whose forward is +X. Stereo &lt; waves always crossfade left (front) and right (rear) by facing, as in the engine." />
                   <Button Classes="tool" Content="Map…" Command="{Binding LoadMapCommand}" Margin="10,0,0,0" AutomationProperties.Name="Load map" c:NewBadge.Feature="1.0.7/map-acoustics"

@@ -18,6 +18,7 @@ public sealed partial class MainViewModel
             _lastGameId = Game.Active?.Id;
             Audio.Clips.Clear();
             Audio.SetDspPresets(Game.ReadDspPresets());
+            Audio.UnderwaterSound = Game.ReadGameSound("Player.AmbientUnderWater");
             Audio.SetSoundMixers(Game.ReadScript("scripts/soundmixers.txt"),
                 PreviewEngine.PlayerClassForGame(Game.Active is { } g ? Path.GetFileName(g.ModDirectory) : null));
         }
