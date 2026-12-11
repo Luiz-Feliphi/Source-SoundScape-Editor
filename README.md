@@ -111,6 +111,7 @@ Status of 1.1.1: **release candidate** for LTS (hands-on and by-ear checks still
 ### 1.1.3
 
 #### Added
+- **Compare two rules at once.** Click a rule, Ctrl+click another and press Compare: no need to copy one first.
 - **Erase tool in the Spatial map.** With "Erase" on, each click removes the wall under it, or the roof of the room clicked inside.
 
 ### 1.1.2

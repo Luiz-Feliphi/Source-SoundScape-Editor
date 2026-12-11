@@ -155,13 +155,31 @@ public sealed partial class MainViewModel
         RebuildRules(Math.Min(after + 1, Rules.Count - 1));
     }
 
-    private bool CanCompare() => _copiedRule is not null && SelectedRule is not null;
+    /// <summary>The rules selected in the list, in the order they were picked (Ctrl+click adds one).</summary>
+    public ObservableCollection<object> SelectedRules { get; } = new();
 
-    /// <summary>Compares the copied rule with the selected one and offers to copy the compatible values across.</summary>
+    private bool CanCompare() => SelectedRules.Count == 2 || (_copiedRule is not null && SelectedRule is not null);
+
+    /// <summary>
+    /// Compares two rules selected together (the first picked with the second), else the copied rule with the selected one,
+    /// and offers to copy the compatible values into the second.
+    /// </summary>
     [RelayCommand(CanExecute = nameof(CanCompare))]
     private async Task CompareWithCopied()
     {
-        if (SelectedRule is not { } target || _copiedRule is null || SoundscapeRule.TryCreate(_copiedRule) is not { } source)
+        SoundscapeRule? source;
+        RuleViewModel? target;
+        if (SelectedRules is [RuleViewModel first, RuleViewModel second])
+        {
+            (source, target) = (first.Rule, second);
+        }
+        else
+        {
+            target = SelectedRule;
+            source = _copiedRule is null ? null : SoundscapeRule.TryCreate(_copiedRule);
+        }
+
+        if (target is null || source is null)
         {
             return;
         }
@@ -169,19 +187,20 @@ public sealed partial class MainViewModel
         var lines = RuleTools.Compare(source, target.Rule);
         if (lines.Count == 0)
         {
-            await Dialogs.ShowMessageAsync("Compare rules", "The copied rule and the selected rule are the same. To compare two different rules, select the other rule first.");
+            await Dialogs.ShowMessageAsync("Compare rules", "The two rules are the same.");
             return;
         }
 
         var properties = RuleTools.Copy(source).Where(p => target.Rule.Get(p.Key) != p.Value).ToList();
-        string message = "First: the copied rule. Second: the selected rule.\n\n" + string.Join("\n", lines);
+        string message = (SelectedRules.Count == 2 ? "First: the rule picked first. Second: the rule picked second." : "First: the copied rule. Second: the selected rule.")
+            + "\n\n" + string.Join("\n", lines);
         if (properties.Count == 0)
         {
             await Dialogs.ShowMessageAsync("Compare rules", message);
             return;
         }
 
-        if (await Dialogs.AskAsync("Compare rules", message + "\n\nCopy the copied rule's values into the selected rule (only the keys it reads)?", "Copy values", "Close", false) == true)
+        if (await Dialogs.AskAsync("Compare rules", message + "\n\nCopy the first rule's values into the second (only the keys it reads)?", "Copy values", "Close", false) == true)
         {
             PasteInto(target.Rule, properties, "Copy values from compared rule");
         }
