@@ -121,6 +121,38 @@ public sealed class SpatialWallBugTests
     }
 
     [AvaloniaFact]
+    public void The_Erase_tool_removes_each_wall_clicked_and_only_that_one()
+    {
+        using var rig = new MapRig(room: true); // roof, then four walls: y 64 to 160, x -128 to 128
+        var map = rig.Map;
+        map.SelectedWall = null;
+        map.DrawWall = true;
+        map.EraseWalls = true;
+        Assert.False(map.DrawWall);
+
+        rig.Press(0, 0); // the floor outside the room
+        rig.Release(0, 0);
+        Assert.Equal(5, map.Walls.Count);
+
+        rig.Press(0, 64); // the bottom wall
+        rig.Release(0, 64);
+        Assert.Equal(4, map.Walls.Count);
+        Assert.DoesNotContain(map.Walls, w => !w.IsRoof && w.Y1 == 64 && w.Y2 == 64);
+        Assert.Equal(4, rig.Vm.Settings.SpatialWalls!.Walls!.Count);
+
+        rig.Press(0, 112); // inside: the roof
+        rig.Release(0, 112);
+        Assert.Equal(3, map.Walls.Count);
+        Assert.DoesNotContain(map.Walls, w => w.IsRoof);
+
+        map.EraseWalls = false;
+        rig.Press(-128, 112); // tool off: a click selects
+        rig.Release(-128, 112);
+        Assert.Equal(3, map.Walls.Count);
+        Assert.NotNull(map.SelectedWall);
+    }
+
+    [AvaloniaFact]
     public void Stop_puts_out_the_lights_of_the_rules_and_of_the_emitters()
     {
         using var vm = NewScriptSession();

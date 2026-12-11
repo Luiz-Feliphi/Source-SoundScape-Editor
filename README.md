@@ -108,6 +108,11 @@ Each version below is separate. The full LTS notes, with compatibility and insta
 [docs/LTS_RELEASE_NOTES.md](docs/LTS_RELEASE_NOTES.md); the audit is in [docs/LTS_RELEASE_AUDIT.md](docs/LTS_RELEASE_AUDIT.md).
 Status of 1.1.1: **release candidate** for LTS (hands-on and by-ear checks still pending).
 
+### 1.1.3
+
+#### Added
+- **Erase tool in the Spatial map.** With "Erase" on, each click removes the wall under it, or the roof of the room clicked inside.
+
 ### 1.1.2
 
 #### Added
@@ -237,7 +242,7 @@ Requires the .NET 10 SDK (LTS, supported until November 2028).
 dotnet build SoundscapeTool.sln
 dotnet test SoundscapeTool.sln
 dotnet run --project src/SoundscapeTool.App
-./build/publish.ps1 -Version 1.1.2     # portable zip (+ installer when Inno Setup 6 is installed) in artifacts/; refuses uncommitted changes
+./build/publish.ps1 -Version 1.1.3     # portable zip (+ installer when Inno Setup 6 is installed) in artifacts/; refuses uncommitted changes
 ```
 
 Set `SSTOOL_AUDIO_TESTS=1` to also run the test that plays through the real audio device. Set

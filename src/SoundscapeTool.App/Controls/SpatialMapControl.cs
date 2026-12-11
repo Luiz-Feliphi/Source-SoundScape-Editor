@@ -121,6 +121,12 @@ public sealed class SpatialMapControl : Control
             _dragging = "pan";
             _panFrom = p;
         }
+        else if (map.EraseWalls)
+        {
+            map.SelectedWall = HitWall(map, p);
+            map.RemoveWallCommand.Execute(null);
+            return;
+        }
         else if (map.IsDrawing)
         {
             _dragging = "draw";
@@ -343,9 +349,9 @@ public sealed class SpatialMapControl : Control
             case Key.Delete when map.SelectedWall is not null:
                 map.RemoveWallCommand.Execute(null);
                 break;
-            case Key.Escape when map.IsDrawing:
+            case Key.Escape when map.IsDrawing || map.EraseWalls:
                 _dragging = null;
-                map.DrawWall = map.DrawRoom = false;
+                map.DrawWall = map.DrawRoom = map.EraseWalls = false;
                 InvalidateVisual();
                 break;
             default:

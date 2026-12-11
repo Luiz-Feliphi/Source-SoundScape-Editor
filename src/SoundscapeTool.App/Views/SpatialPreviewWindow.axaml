@@ -10,6 +10,16 @@
         Background="{StaticResource SurfaceBrush}"
         WindowStartupLocation="CenterOwner">
 
+  <Window.Styles>
+    <!-- Compact rows, as in the main window. -->
+    <Style Selector="ListBoxItem">
+      <Setter Property="Padding" Value="6,3" />
+    </Style>
+    <Style Selector="ListBoxItem CheckBox">
+      <Setter Property="MinHeight" Value="24" />
+    </Style>
+  </Window.Styles>
+
   <Grid ColumnDefinitions="*,6,340" Margin="8">
     <DockPanel Grid.Column="0">
       <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,6">
@@ -23,6 +33,8 @@
                       ToolTip.Tip="Drag on the map to draw a wall (Esc ends). With the tool off, click a wall to select it: drag it, or an end to shorten it and open a doorway; Delete removes it." />
         <ToggleButton Content="Room" IsChecked="{Binding DrawRoom}" Margin="0,0,4,0" AutomationProperties.Name="Draw room"
                       ToolTip.Tip="Drag a rectangle: four walls and a roof. Outside every roof the listener stands under the open sky." />
+        <ToggleButton Content="Erase" IsChecked="{Binding EraseWalls}" Margin="0,0,4,0" AutomationProperties.Name="Erase walls"
+                      ToolTip.Tip="Click a wall to remove it; click inside a room to remove its roof. Esc ends." />
         <Button Classes="tool" Content="Delete wall" Command="{Binding RemoveWallCommand}" ToolTip.Tip="Remove the selected wall or roof (Delete)" />
         <Button Classes="tool" Content="Clear walls" Command="{Binding ClearWallsCommand}" Margin="0,0,10,0" />
         <Button Classes="tool" Content="Reset positions" Command="{Binding ResetEmittersCommand}" ToolTip.Tip="Puts positions 0–7 back on a 256-unit circle" />
@@ -65,14 +77,14 @@
                     ToolTip.Tip="Under roofs the walls make the reverb; under the open sky the dsp written in the soundscape plays (when it sets one)" />
           <CheckBox Content="Detailed rooms (not engine)" IsChecked="{Binding DetailedRooms}" IsEnabled="{Binding AutomaticRoom}" Margin="18,0,0,0"
                     ToolTip.Tip="On: every change of room is heard at once, sizes have no steps, and the surface also changes how long the reverb lasts. Off: exactly the engine, which waits for 48 units of walking and a 40 % change of size, and lets the surface change only the highs." />
-          <StackPanel Orientation="Horizontal" Spacing="6">
-            <TextBlock Text="Surface" Classes="muted" VerticalAlignment="Center" />
-            <ComboBox ItemsSource="{Binding Surfaces}" SelectedItem="{Binding Surface}" MinWidth="100" AutomationProperties.Name="Wall surface"
+          <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto" RowSpacing="6">
+            <TextBlock Text="Surface" Classes="muted" VerticalAlignment="Center" Margin="0,0,6,0" />
+            <ComboBox Grid.Column="1" ItemsSource="{Binding Surfaces}" SelectedItem="{Binding Surface}" HorizontalAlignment="Stretch" AutomationProperties.Name="Wall surface"
                       ToolTip.Tip="Surface property of the walls, floor and roofs; its audioreflectivity comes from the active game's surfaceproperties scripts" />
-            <TextBlock Text="Height" Classes="muted" VerticalAlignment="Center" />
-            <NumericUpDown Value="{Binding WallHeight}" Minimum="96" Maximum="1024" Increment="32" FormatString="0" Width="110" AutomationProperties.Name="Wall height"
+            <TextBlock Grid.Row="1" Text="Height" Classes="muted" VerticalAlignment="Center" Margin="0,0,6,0" />
+            <NumericUpDown Grid.Row="1" Grid.Column="1" HorizontalAlignment="Left" Value="{Binding WallHeight}" Minimum="96" Maximum="1024" Increment="32" FormatString="0" Width="124" AutomationProperties.Name="Wall height"
                            ToolTip.Tip="Floor to roof, in units (the eyes are 64 above the floor)" />
-          </StackPanel>
+          </Grid>
           <TextBlock Text="POSITIONS" Classes="header" Margin="0,6,0,0" />
         </StackPanel>
         <Border DockPanel.Dock="Bottom" Background="#241F33" CornerRadius="4" Padding="8,6" Margin="0,8,0,0">

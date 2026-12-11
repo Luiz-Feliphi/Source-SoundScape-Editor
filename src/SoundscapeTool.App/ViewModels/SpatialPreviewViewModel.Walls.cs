@@ -53,6 +53,10 @@ public sealed partial class SpatialPreviewViewModel
     [ObservableProperty]
     private bool _drawRoom;
 
+    /// <summary>The Erase tool is on: a click on a wall or roof removes it.</summary>
+    [ObservableProperty]
+    private bool _eraseWalls;
+
     /// <summary>With walls drawn, play with <c>dsp_room 1</c> whatever the soundscape sets.</summary>
     [ObservableProperty]
     private bool _automaticRoom = true;
@@ -115,9 +119,23 @@ public sealed partial class SpatialPreviewViewModel
         }
     }
 
-    partial void OnDrawWallChanged(bool value) => DrawRoom &= !value;
+    partial void OnDrawWallChanged(bool value)
+    {
+        DrawRoom &= !value;
+        EraseWalls &= !value;
+    }
 
-    partial void OnDrawRoomChanged(bool value) => DrawWall &= !value;
+    partial void OnDrawRoomChanged(bool value)
+    {
+        DrawWall &= !value;
+        EraseWalls &= !value;
+    }
+
+    partial void OnEraseWallsChanged(bool value)
+    {
+        DrawWall &= !value;
+        DrawRoom &= !value;
+    }
 
     partial void OnSelectedWallChanged(SpatialWall? value) => Changed?.Invoke();
 
