@@ -638,15 +638,25 @@ public sealed class PreviewEngine : IDisposable
     /// <summary>Loads (or clears with null) the map whose geometry the preview traces against.</summary>
     public void SetMap(MapAcoustics? map) => _commands.Enqueue(() =>
     {
+        if (map == _acoustics)
+        {
+            return;
+        }
+
         if (_acoustics is not null)
         {
             _acoustics.RoomChanged -= OnRoomChanged;
+            map?.ContinueAfter(_acoustics);
         }
 
         _acoustics = map;
         if (map is not null)
         {
             map.RoomChanged += OnRoomChanged;
+        }
+        else if (_mixer.Dsp is { } bus)
+        {
+            bus.AutomaticPreset = 0; // no geometry left to have measured a room from
         }
 
         foreach (var slot in _loops)
@@ -660,11 +670,26 @@ public sealed class PreviewEngine : IDisposable
     private void OnRoomChanged(int preset, string room) =>
         Raise(PreviewEventKind.DspChanged, $"dsp 1 (automatic): measured {room}; built preset {preset}.");
 
+    private bool _forceAutomaticRoom;
+    private bool _ownDspOutdoors;
+
+    /// <summary>The <c>dsp_room</c> in force: the soundscape's, or 1 while the automatic room is forced.</summary>
+    private int RoomCvar => _forceAutomaticRoom ? DspBus.AutomaticRoom : _dsp.Room;
+
+    /// <summary>Plays with <c>dsp_room 1</c> whatever the soundscape sets, so the loaded geometry is heard (an override, not engine behaviour).</summary>
+    /// <param name="ownDspOutdoors">Under the open sky, play the soundscape's own <c>dsp</c> instead (when it sets one).</param>
+    public void ForceAutomaticRoom(bool force, bool ownDspOutdoors = false) => _commands.Enqueue(() =>
+    {
+        _forceAutomaticRoom = force;
+        _ownDspOutdoors = force && ownDspOutdoors;
+        PushDsp();
+    });
+
     private void PushDsp()
     {
         if (_mixer.Dsp is { } bus)
         {
-            bus.SetCvars(_dsp.Room, _dsp.Player);
+            bus.SetCvars(RoomCvar, _dsp.Player);
             bus.Volume = _dsp.Volume;
         }
     }
@@ -1449,7 +1474,12 @@ public sealed class PreviewEngine : IDisposable
     {
         var controls = Controls;
         _duckInput.Clear();
-        _acoustics?.BeginFrame(_time, _listener, _mixer.Dsp);
+        if (_acoustics is not null)
+        {
+            _acoustics.OutdoorPreset = _ownDspOutdoors && _dsp.Room != DspBus.AutomaticRoom ? _dsp.Room : 0;
+            _acoustics.BeginFrame(_time, _listener, _mixer.Dsp);
+        }
+
         SyncTimedPresets();
         foreach (var slot in _loops)
         {
@@ -1535,10 +1565,10 @@ public sealed class PreviewEngine : IDisposable
     /// <summary><c>CheckNewDspPresets</c> may revert a timed (one-shot) preset: keep the soundscape's DSP state in step.</summary>
     private void SyncTimedPresets()
     {
-        if (_mixer.Dsp is { } bus && bus.Cvars is var (room, player) && (room != _dsp.Room || player != _dsp.Player))
+        if (_mixer.Dsp is { } bus && bus.Cvars is var (room, player) && (room != RoomCvar || player != _dsp.Player))
         {
-            Raise(PreviewEventKind.DspChanged, $"Timed DSP preset ended: dsp_room {_dsp.Room} → {room}, dsp_player {_dsp.Player} → {player} (CheckNewDspPresets).");
-            _dsp = _dsp with { Room = room, Player = player };
+            Raise(PreviewEventKind.DspChanged, $"Timed DSP preset ended: dsp_room {RoomCvar} → {room}, dsp_player {_dsp.Player} → {player} (CheckNewDspPresets).");
+            _dsp = _dsp with { Room = _forceAutomaticRoom ? _dsp.Room : room, Player = player };
         }
     }
 

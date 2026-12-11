@@ -18,6 +18,9 @@ public readonly record struct BspTrace(Vector3 Start, Vector3 End, float Fractio
     public Vector3 EndPos => Start + ((End - Start) * Fraction);
 }
 
+/// <summary>A solid upright box around the line <paramref name="From"/>–<paramref name="To"/>, for <see cref="BspMap.FromBoxes"/>.</summary>
+public sealed record BoxBrush(Vector2 From, Vector2 To, float Thickness, float Bottom, float Top, string Material);
+
 /// <summary>
 /// The world brushes of a Source <c>.bsp</c> (VBSP versions 19–21, uncompressed lumps) with a ray tracer over them, standing in
 /// for the engine's <c>TraceRay</c> with a world-only filter. Brush entities (doors, func_brush), static props and displacement
@@ -82,6 +85,41 @@ public sealed class BspMap
 
     /// <summary>Material names used by the map's brush sides (texdata), as written in the BSP.</summary>
     public IReadOnlyList<string> Materials => _texdataNames;
+
+    /// <summary>A map made of solid boxes (the walls drawn in the Spatial Preview), traced like the brushes of a loaded one.</summary>
+    public static BspMap FromBoxes(IReadOnlyList<BoxBrush> boxes)
+    {
+        // shortcut: one leaf holds every brush, so a trace tests them all; build a real tree if maps ever reach thousands of boxes.
+        var planes = new List<Plane> { new(Vector3.UnitX, 1e6f) };
+        var sides = new List<Side>();
+        var brushes = new List<Brush>();
+        foreach (var box in boxes)
+        {
+            var from = new Vector3(box.From, 0);
+            var to = new Vector3(box.To, 0);
+            var along = from == to ? Vector3.UnitX : Vector3.Normalize(to - from);
+            var across = new Vector3(-along.Y, along.X, 0);
+            float middle = Vector3.Dot(across, from);
+            float half = box.Thickness / 2;
+            short texinfo = checked((short)brushes.Count);
+            brushes.Add(new Brush(sides.Count, 6, ContentsSolid));
+            foreach (var plane in new Plane[]
+            {
+                new(along, Vector3.Dot(along, to)), new(-along, -Vector3.Dot(along, from)),
+                new(across, middle + half), new(-across, half - middle),
+                new(Vector3.UnitZ, box.Top), new(-Vector3.UnitZ, -box.Bottom),
+            })
+            {
+                sides.Add(new Side(checked((ushort)planes.Count), texinfo));
+                planes.Add(plane);
+            }
+        }
+
+        var indices = Enumerable.Range(0, brushes.Count).ToArray();
+        return new BspMap(20, planes.ToArray(), new[] { new Node(0, -1, -1) }, new[] { new Leaf(ContentsSolid, 0, (ushort)brushes.Count) },
+            indices.Select(i => (ushort)i).ToArray(), brushes.ToArray(), sides.ToArray(), new int[brushes.Count], indices,
+            boxes.Select(b => b.Material).ToArray(), string.Empty, Array.Empty<byte>());
+    }
 
     public static BspMap Load(string path) => Load(File.ReadAllBytes(path));
 

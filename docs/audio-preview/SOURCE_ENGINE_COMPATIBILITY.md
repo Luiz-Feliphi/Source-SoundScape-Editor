@@ -10,7 +10,7 @@ The preview has three modes, and the UI labels each one.
 
 | | TF2 (`Source2013` profile) | Garry's Mod (`GarrysMod`) | Portal 2 / CS:GO (`engine-source`) |
 |---|---|---|---|
-| Key set | Read from client.dll | Read from client.dll | From the nillerusr source; not checked in a binary |
+| Key set | Read from client.dll | Read from client.dll | Not checked in a binary |
 | `soundmixer` | Read (0x180224809) | Read (0x1801fd51a) | Read (source) |
 | `soundmixers.txt` | `tf2_misc_dir.vpk`. It has 69 rules and 6 mixers, and keeps stale HL2 lines for undefined groups; the engine ignores those, so the preview does too | `sourceengine/scripts` | Not installed here |
 | Player class for mix rules | `CTFPlayer` | `CGMOD_Player` | `CBasePlayer` (fallback) |

@@ -83,9 +83,9 @@ Status: **release candidate** (see [LTS_RELEASE_AUDIT.md](LTS_RELEASE_AUDIT.md))
 
 ## Installation
 
-- **Portable:** unzip `SoundscapeTool-1.1.0-win-x64-portable.zip` anywhere and run `SoundscapeTool.exe`. Settings stay in `data\`
+- **Portable:** unzip `SoundscapeTool-1.1.1-win-x64-portable.zip` anywhere and run `SoundscapeTool.exe`. Settings stay in `data\`
   next to it. Delete `portable.txt` to keep them in `%APPDATA%\SoundscapeTool` instead.
-- **Installer:** `SoundscapeTool-1.1.0-setup.exe`. Per-user install, no administrator rights; it registers `.ssp` files and a Start Menu shortcut. Tested: silent install, start, silent uninstall with nothing left behind.
+- **Installer:** `SoundscapeTool-1.1.1-setup.exe`. Per-user install, no administrator rights; it registers `.ssp` files and a Start Menu shortcut. Tested: silent install, start, silent uninstall with nothing left behind.
 - **Update from 1.0.x:** Help › Check for updates, or replace the files. `portable.txt` and `data\` are kept.
 
 ## Known limitations

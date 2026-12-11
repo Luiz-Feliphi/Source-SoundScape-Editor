@@ -222,13 +222,14 @@ public sealed class MainWindowTests
             var info = ((Avalonia.Controls.Grid)controls.Parent!).Children.OfType<Avalonia.Controls.StackPanel>().Single(c => Avalonia.Controls.Grid.GetColumn(c) == 2 && !c.Classes.Contains("ruleControls"));
             var a = info.Bounds;
             var b = controls.Bounds;
+            Assert.True(a.Width > 100, $"the title has {a.Width} px left");
             return a.Intersects(b);
         }
 
         Assert.Equal(0, Avalonia.Controls.Grid.GetRow(Controls())); // wide: one line
         Assert.False(Overlap());
 
-        window.Width = 980; // the window's minimum: the editor column is squeezed between the side panels
+        window.Width = 1000; // the window's minimum: the editor column is squeezed between the side panels
         vm.Settings.LeftPanelWidth = 300;
         window.UpdateLayout();
         Dispatcher.UIThread.RunJobs();

@@ -223,13 +223,42 @@ public class DspTests
     }
 
     [Fact]
-    public void AMP_self_modulation_alternates_between_full_and_reduced_gain()
+    public void AMP_self_modulation_drops_once_and_stays_as_the_engines_ramp_never_hits_its_target()
     {
-        // 10 Hz, depth 0.5, 1 ms glide, alternating (rand 0).
-        var y = Run(Build("{ AMP 1.0 1.0 0 0 10 0.5 1 0 }"), _ => 1f, Rate);
-        Assert.InRange(y.Min(), 0.49, 0.51);
-        Assert.InRange(y.Max(), 0.99, 1.0);
-        Assert.InRange(y.Count(v => v < 0.75f) / (double)Rate, 0.4, 0.6);
+        // The Water S preset (dsp_water 14): 10 Hz, depth 0.6, 80 ms glide, rand 0.
+        var y = Run(Build("{ AMP 1.0 0 0 0.0 10.0 0.6 80 0 }"), _ => 1f, Rate * 3);
+        Assert.All(y.Take(Rate / 10), v => Assert.Equal(1f, v));
+        Assert.All(y.Skip(Rate / 5), v => Assert.Equal(1640f / 4096, v)); // 4096 − 2457, and one short
+    }
+
+    [Fact]
+    public void AMP_random_self_modulation_keeps_moving()
+    {
+        var y = Run(Build("{ AMP 1.0 1.0 0 0 10 0.5 1 1 }"), _ => 1f, Rate * 2);
+        Assert.InRange(y.Min(), 0.49, 1.0);
+        Assert.True(y.Skip(Rate).Distinct().Count() > 5);
+    }
+
+    [Fact]
+    public void An_auditioned_file_is_heard_dry_beside_an_underwater_soundscape_and_wet_only_when_asked()
+    {
+        var library = DspPresetFile.Parse(string.Join("\n", Enumerable.Range(0, 15).Select(i => $"{{ {i} LINEAR 0.2 0.7 0 0 80 0.5 {(i == 14 ? "{ AMP 0.25 1 0 0 }" : "{ 0 }")} }}")));
+        var clip = new AudioClip(Enumerable.Repeat(0.5f, Rate * 10).ToArray(), 1, Rate, -1, "t", true);
+        float Level(bool audition, bool underwater, bool auditionUnderwater)
+        {
+            var mixer = new Mixer(Rate) { Dsp = new DspBus(Rate) { Underwater = underwater, AuditionUnderwater = auditionUnderwater } };
+            mixer.Dsp.SetLibrary(library);
+            mixer.Dsp.SetCvars(0, 14);
+            mixer.Play(clip, 1f, 1f, audition: audition);
+            var buffer = new float[Rate * 2];
+            mixer.Read(buffer, 0, buffer.Length);
+            return buffer[^1];
+        }
+
+        Assert.Equal(0.5f, Level(audition: true, underwater: true, auditionUnderwater: false), 4);
+        Assert.Equal(0.125f, Level(audition: true, underwater: false, auditionUnderwater: true), 4);
+        Assert.Equal(0.125f, Level(audition: false, underwater: false, auditionUnderwater: true), 4); // dsp_player 14 alone
+        Assert.Equal(0.03125f, Level(audition: false, underwater: true, auditionUnderwater: false), 4);
     }
 
     [Fact]

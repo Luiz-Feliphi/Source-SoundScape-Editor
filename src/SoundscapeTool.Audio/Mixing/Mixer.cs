@@ -34,6 +34,9 @@ public sealed class Voice
     /// <summary>A <c>&lt;</c> (CHAR_DIRECTIONAL) wave: a stereo one is mixed as front (left) and rear (right) takes, crossfaded by <see cref="DspFace"/>.</summary>
     public bool Directional { get; set; }
 
+    /// <summary>A file auditioned on its own: no room, underwater or player effect of the soundscape playing beside it.</summary>
+    public bool Audition { get; internal init; }
+
     public float TargetLeft { get; set; }
 
     public float TargetRight { get; set; }
@@ -71,6 +74,7 @@ public sealed class Mixer
     private long _framesMixed;
     private float[] _wetBuffer = Array.Empty<float>();
     private float[] _awayBuffer = Array.Empty<float>();
+    private readonly float[] _auditionBuffer = new float[BlockFrames * 2];
 
     public Mixer(int sampleRate = 44100)
     {
@@ -113,11 +117,11 @@ public sealed class Mixer
         }
     }
 
-    public Voice Play(AudioClip clip, float gainLeft, float gainRight, double pitch = 100, object? tag = null)
+    public Voice Play(AudioClip clip, float gainLeft, float gainRight, double pitch = 100, object? tag = null, bool audition = false)
     {
         lock (_lock)
         {
-            var voice = new Voice(_nextId++, clip, gainLeft, gainRight, pitch, tag);
+            var voice = new Voice(_nextId++, clip, gainLeft, gainRight, pitch, tag) { Audition = audition };
             _voices.Add(voice);
             return voice;
         }
@@ -195,11 +199,14 @@ public sealed class Mixer
             wet.AsSpan(0, frames * 2).Clear();
         }
 
+        _auditionBuffer.AsSpan(0, frames * 2).Clear();
         lock (_lock)
         {
             foreach (var voice in _voices)
             {
-                if (MixVoice(voice, buffer, offset, frames, dsp, wet, ref wetUsed, away, ref awayUsed))
+                if (voice.Audition
+                    ? MixVoice(voice, _auditionBuffer, 0, frames, null, null, ref wetUsed, null, ref awayUsed)
+                    : MixVoice(voice, buffer, offset, frames, dsp, wet, ref wetUsed, away, ref awayUsed))
                 {
                     (finished ??= new List<Voice>()).Add(voice);
                 }
@@ -216,6 +223,11 @@ public sealed class Mixer
         }
 
         dsp?.Finish(buffer, offset, frames, wet, wetUsed, away, awayUsed);
+        dsp?.FinishAudition(_auditionBuffer, frames);
+        for (int i = 0; i < frames * 2; i++)
+        {
+            buffer[offset + i] += _auditionBuffer[i];
+        }
 
         float master = MasterGain;
         if (master != 1f)

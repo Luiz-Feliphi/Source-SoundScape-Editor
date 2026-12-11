@@ -13,17 +13,22 @@
   <Grid ColumnDefinitions="*,6,340" Margin="8">
     <DockPanel Grid.Column="0">
       <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,6">
-        <TextBlock Text="SPATIAL PREVIEW" Classes="header" VerticalAlignment="Center" Margin="2,0,12,0" />
         <Button Classes="accent" Content="Use in preview" Command="{Binding UseInPreviewCommand}" Margin="0,0,6,0"
                 ToolTip.Tip="Switches the Soundscape Preview's listener setup to Spatial map, so playback is heard from this listener" />
         <CheckBox Content="Follow listener" IsChecked="{Binding Follow}" Margin="0,0,10,0" ToolTip.Tip="Keep the listener in the middle of the map" />
         <Button Classes="tool" Content="−" Command="{Binding ZoomOutCommand}" ToolTip.Tip="Zoom out (mouse wheel)" />
         <Button Classes="tool" Content="+" Command="{Binding ZoomInCommand}" ToolTip.Tip="Zoom in (mouse wheel)" Margin="0,0,10,0" />
         <Button Classes="tool" Content="Reset listener" Command="{Binding ResetListenerCommand}" />
+        <ToggleButton Content="Wall" IsChecked="{Binding DrawWall}" Margin="10,0,4,0" AutomationProperties.Name="Draw wall" c:NewBadge.Feature="1.1.2/spatial-walls"
+                      ToolTip.Tip="Drag on the map to draw a wall (Esc ends). With the tool off, click a wall to select it: drag it, or an end to shorten it and open a doorway; Delete removes it." />
+        <ToggleButton Content="Room" IsChecked="{Binding DrawRoom}" Margin="0,0,4,0" AutomationProperties.Name="Draw room"
+                      ToolTip.Tip="Drag a rectangle: four walls and a roof. Outside every roof the listener stands under the open sky." />
+        <Button Classes="tool" Content="Delete wall" Command="{Binding RemoveWallCommand}" ToolTip.Tip="Remove the selected wall or roof (Delete)" />
+        <Button Classes="tool" Content="Clear walls" Command="{Binding ClearWallsCommand}" Margin="0,0,10,0" />
         <Button Classes="tool" Content="Reset positions" Command="{Binding ResetEmittersCommand}" ToolTip.Tip="Puts positions 0–7 back on a 256-unit circle" />
       </WrapPanel>
       <Border DockPanel.Dock="Bottom" Background="#1E2A33" CornerRadius="4" Padding="8,4" Margin="0,6,0,0">
-        <TextBlock Text="W/S walk · A/D strafe · Q/E turn (Shift: faster) · drag the listener or a speaker · Shift+click to face a point · wheel zooms, Ctrl+wheel turns · right-drag pans"
+        <TextBlock Text="W/S walk · A/D strafe · Q/E turn (Shift: faster) · drag the listener, a speaker or a wall · Shift+click to face a point · wheel zooms, Ctrl+wheel turns · right-drag pans"
                    FontSize="11" Classes="muted" TextWrapping="Wrap" />
       </Border>
       <Border CornerRadius="8" ClipToBounds="True" BorderBrush="{StaticResource BorderBrushSoft}" BorderThickness="1">
@@ -34,10 +39,12 @@
     <GridSplitter Grid.Column="1" ResizeDirection="Columns" />
 
     <Border Grid.Column="2" Classes="panel" Padding="10">
-      <DockPanel>
+      <ScrollViewer>
+      <DockPanel Margin="0,0,10,0">
         <StackPanel DockPanel.Dock="Top" Spacing="6">
           <TextBlock Text="{Binding ListenerText}" FontWeight="SemiBold" />
-          <TextBlock Text="{Binding SelectedText}" TextWrapping="Wrap" FontSize="11.5" />
+          <!-- Room for the longest text: the controls below must not jump while the listener moves. -->
+          <TextBlock Text="{Binding SelectedText}" TextWrapping="Wrap" FontSize="11.5" MinHeight="62" />
           <Grid ColumnDefinitions="Auto,*,Auto" ToolTip.Tip="Sound level for positions no rule uses, so their rings and readouts still mean something">
             <TextBlock Text="Display level" Classes="muted" VerticalAlignment="Center" Margin="0,0,8,0" />
             <Slider Grid.Column="1" Minimum="20" Maximum="150" Value="{Binding DisplayLevel}" />
@@ -50,12 +57,28 @@
             <Button Classes="tool" Content="1024 u" Command="{Binding PlaceAheadCommand}" CommandParameter="1024" />
             <Button Classes="tool" Content="2048 u" Command="{Binding PlaceAheadCommand}" CommandParameter="2048" />
           </StackPanel>
+          <TextBlock Text="WALLS AND DSP" Classes="header" Margin="0,6,0,0" />
+          <TextBlock Text="{Binding RoomText}" TextWrapping="Wrap" FontSize="11.5" MinHeight="48" />
+          <CheckBox Content="Automatic room (dsp 1)" IsChecked="{Binding AutomaticRoom}"
+                    ToolTip.Tip="With walls drawn, plays with dsp_room 1 so the reverb is built from them. Off: only the soundscape's own dsp. Does not change the script." />
+          <CheckBox Content="Soundscape's own dsp outdoors" IsChecked="{Binding OwnDspOutdoors}" IsEnabled="{Binding AutomaticRoom}" Margin="18,0,0,0"
+                    ToolTip.Tip="Under roofs the walls make the reverb; under the open sky the dsp written in the soundscape plays (when it sets one)" />
+          <CheckBox Content="Detailed rooms (not engine)" IsChecked="{Binding DetailedRooms}" IsEnabled="{Binding AutomaticRoom}" Margin="18,0,0,0"
+                    ToolTip.Tip="On: every change of room is heard at once, sizes have no steps, and the surface also changes how long the reverb lasts. Off: exactly the engine, which waits for 48 units of walking and a 40 % change of size, and lets the surface change only the highs." />
+          <StackPanel Orientation="Horizontal" Spacing="6">
+            <TextBlock Text="Surface" Classes="muted" VerticalAlignment="Center" />
+            <ComboBox ItemsSource="{Binding Surfaces}" SelectedItem="{Binding Surface}" MinWidth="100" AutomationProperties.Name="Wall surface"
+                      ToolTip.Tip="Surface property of the walls, floor and roofs; its audioreflectivity comes from the active game's surfaceproperties scripts" />
+            <TextBlock Text="Height" Classes="muted" VerticalAlignment="Center" />
+            <NumericUpDown Value="{Binding WallHeight}" Minimum="96" Maximum="1024" Increment="32" FormatString="0" Width="110" AutomationProperties.Name="Wall height"
+                           ToolTip.Tip="Floor to roof, in units (the eyes are 64 above the floor)" />
+          </StackPanel>
           <TextBlock Text="POSITIONS" Classes="header" Margin="0,6,0,0" />
         </StackPanel>
         <Border DockPanel.Dock="Bottom" Background="#241F33" CornerRadius="4" Padding="8,6" Margin="0,8,0,0">
           <TextBlock Text="{Binding EngineNote}" TextWrapping="Wrap" FontSize="11" />
         </Border>
-        <ListBox ItemsSource="{Binding Emitters}" SelectedItem="{Binding SelectedEmitter}" Background="Transparent">
+        <ListBox ItemsSource="{Binding Emitters}" SelectedItem="{Binding SelectedEmitter}" AutoScrollToSelectedItem="False" Background="Transparent">
           <ListBox.ItemTemplate>
             <DataTemplate DataType="vm:SpatialEmitter">
               <StackPanel Spacing="2">
@@ -82,6 +105,7 @@
           </ListBox.ItemTemplate>
         </ListBox>
       </DockPanel>
+      </ScrollViewer>
     </Border>
   </Grid>
 </Window>

@@ -19,7 +19,7 @@ this release has not had. Each item says what to do about it.
 | KI-11 | Ducking only reacts to soundscape sounds and the file being auditioned | Weapons, voices and other game sounds do not exist in the editor |
 | KI-12 | Stereo output only | No surround or HRTF; the engine's 4/5.1-speaker paths are not reproduced |
 | KI-13 | Not ported: `dsp_speaker`, presets with `duration > 0`, the `^` (distance-variant) and `#` (dry-mix) wave prefixes | Sounds that use them play without that effect |
-| KI-14 | Occlusion, `dsp_spatial` and the `dsp 1` automatic room need a map loaded with "Map…" | Without a map, none of them are simulated (as in the game with no world) |
+| KI-14 | Occlusion, `dsp_spatial` and the `dsp 1` automatic room need a map loaded with "Map…" or walls drawn in the Spatial map | Without either, none of them are simulated (as in the game with no world) |
 | KI-19 | Map water is the world's water only | Water that is an entity (for example a moving `func_water_analog`) is not detected; tick Underwater by hand there |
 | KI-15 | BSP maps with LZMA-compressed lumps are refused | The message says so; most PC maps are not compressed |
 | KI-16 | Ogg Vorbis is not decoded | Reported as unsupported; Source 1 soundscapes use WAV and MP3 |

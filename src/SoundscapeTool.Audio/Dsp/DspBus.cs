@@ -273,6 +273,7 @@ public sealed class DspBus
     private int _playerApplied = -1;
     private int _waterCvar = 14;
     private int _waterApplied = -1;
+    private int _auditionApplied = -1;
     private int _facingAwayCvar;
     private int _facingAwayApplied = -1;
     private int _spatialCvar = 40;
@@ -294,6 +295,7 @@ public sealed class DspBus
         Automatic = new DspChannel(sampleRate, 0.2, _notes);
         Player = new DspChannel(sampleRate, 0.1, _notes);
         Water = new DspChannel(sampleRate, 0.1, _notes);
+        _auditionWater = new DspChannel(sampleRate, 0.1, _notes);
         FacingAway = new DspChannel(sampleRate, 0.1, _notes, channels: 2);
         Spatial = new DspChannel(sampleRate, 0.3, _notes, channels: 2);
     }
@@ -316,6 +318,12 @@ public sealed class DspBus
 
     /// <summary>The listener is underwater (<c>m_bIsUnderwater</c>), so <c>dsp_water</c> is applied.</summary>
     public bool Underwater { get; set; }
+
+    // Its own delay lines: an auditioned file and the soundscape can be underwater separately.
+    private readonly DspChannel _auditionWater;
+
+    /// <summary>Files auditioned on their own (outside the game's mix) are heard through <c>dsp_water</c>.</summary>
+    public bool AuditionUnderwater { get; set; }
 
     /// <summary><c>dsp_enhance_stereo</c> (default 0): run <c>dsp_spatial</c> on the room bus.</summary>
     public bool EnhanceStereo { get; set; }
@@ -373,7 +381,7 @@ public sealed class DspBus
         lock (_lock)
         {
             _library = library;
-            _roomApplied = _playerApplied = _waterApplied = _facingAwayApplied = _spatialApplied = _automaticApplied = -1;
+            _roomApplied = _playerApplied = _waterApplied = _auditionApplied = _facingAwayApplied = _spatialApplied = _automaticApplied = -1;
             _notes.Clear();
         }
     }
@@ -471,6 +479,7 @@ public sealed class DspBus
             }
 
             Apply(Water, ref _waterApplied, _waterCvar);
+            Apply(_auditionWater, ref _auditionApplied, _waterCvar);
             Apply(Player, ref _playerApplied, _playerCvar);
             Apply(FacingAway, ref _facingAwayApplied, _facingAwayCvar);
             Apply(Spatial, ref _spatialApplied, _spatialCvar);
@@ -590,6 +599,15 @@ public sealed class DspBus
         if (PlayerActive)
         {
             ApplySerial(Player, dry, offset, wl, wr);
+        }
+    }
+
+    /// <summary>The auditioned files' own block: <c>dsp_water</c> alone, when <see cref="AuditionUnderwater"/> is on.</summary>
+    internal void FinishAudition(float[] mix, int frames)
+    {
+        if (Read(() => AuditionUnderwater && !Off && _library is not null && _auditionWater.IsActive))
+        {
+            ApplySerial(_auditionWater, mix, 0, _wetLeft.AsSpan(0, frames), _wetRight.AsSpan(0, frames));
         }
     }
 

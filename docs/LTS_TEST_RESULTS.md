@@ -90,6 +90,7 @@ redistributed.
 | TEST-REL-09 | 1.0.9 installer: install, then uninstall | No registry residue | Install exit 0, version 1.0.9; uninstall exit 0; `.ssp` key, ProgID and app folder gone | PASS |
 | TEST-REL-10 | Final 1.0.9 build: `publish.ps1 -Version 1.0.9` on a clean tree at `c4dc6c7`, then install, start, uninstall | Tests pass in the script; installs, starts, uninstalls with nothing left | 713 + 105 passed; ProductVersion `1.0.9+c4dc6c7…`; install exit 0; window in 2.9 s, responding, exit 0; uninstall exit 0, no `.ssp` key, no app folder | PASS |
 | TEST-REL-11 | Final 1.1.0 build: `publish.ps1 -Version 1.1.0` on a clean tree at `65ad40d`, then install and start | Tests pass in the script; installs and starts | 713 + 106 passed; ProductVersion `1.1.0+65ad40d…`; install exit 0; Start Menu shortcut; window in 2.9 s, responding, exit 0. Left installed for the hands-on pass | PASS |
+| TEST-REL-12 | Final 1.1.1 build: `publish.ps1 -Version 1.1.1` on a clean tree at `3854c2e`, then upgrade the installed 1.1.0 and start | Tests pass in the script; the upgrade replaces 1.1.0; starts | 716 + 108 passed; ProductVersion `1.1.1+3854c2e…`; setup 43.1 MB, portable zip 42.5 MB; silent upgrade exit 0, installed exe now 1.1.1; window in 2.7 s, responding, closed cleanly, no crash.log; the user's settings were not written (isolated home). Left installed for the hands-on pass | PASS |
 | TEST-REL-07 | Machine-specific paths in `src/` | None | No user, OneDrive or development paths; the Steam root is found at run time | PASS |
 
 ## 4. NOT VERIFIED

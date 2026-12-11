@@ -307,6 +307,9 @@ public partial class MainWindow : Window, IDialogs
 
     public void ShowAudioEditor() => LeftTabs.SelectedIndex = AudioEditorTab;
 
+    /// <summary>The preview's toolbar wraps to many lines in a narrow panel: it scrolls there, so the status and the timeline stay in view.</summary>
+    private void OnPreviewPaneResized(object? sender, SizeChangedEventArgs e) => PreviewTools.MaxHeight = Math.Max(68, e.NewSize.Height - 95);
+
     private SpatialPreviewWindow? _spatial;
 
     /// <summary>Opens the Spatial Preview (one window) and makes it the preview's listener.</summary>

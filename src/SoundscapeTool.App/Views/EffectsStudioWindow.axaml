@@ -122,7 +122,7 @@
               <TextBlock Text="{Binding Status}" Classes="muted" FontSize="11" TextWrapping="Wrap" />
             </StackPanel>
             <ScrollViewer>
-              <ItemsControl ItemsSource="{Binding Parameters}">
+              <ItemsControl ItemsSource="{Binding Parameters}" Margin="0,0,14,0">
                 <ItemsControl.ItemTemplate>
                   <DataTemplate DataType="vm:EffectParameterViewModel">
                     <Grid RowDefinitions="Auto,Auto" ColumnDefinitions="*,70,Auto" Margin="0,0,0,8" ToolTip.Tip="{Binding Help}">
@@ -145,12 +145,10 @@
       <!-- ===== chain ===== -->
       <Border Grid.Row="3" Classes="panel" Padding="10" MinHeight="120">
         <DockPanel>
-          <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="0,0,0,6">
-            <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-              <TextBlock Text="EFFECT CHAIN" Classes="header" />
-              <TextBlock Text="processed left to right, applied as one undo step" Classes="muted" FontSize="11" VerticalAlignment="Center" />
-            </StackPanel>
-            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6">
+          <Grid DockPanel.Dock="Top" ColumnDefinitions="Auto,*,Auto" Margin="0,0,0,6">
+            <TextBlock Text="EFFECT CHAIN" Classes="header" VerticalAlignment="Center" />
+            <TextBlock Grid.Column="1" Text="processed left to right, applied as one undo step" Classes="muted" FontSize="11" VerticalAlignment="Center" Margin="8,0" TextTrimming="CharacterEllipsis" />
+            <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6">
               <Button Content="Preview chain" Command="{Binding PreviewChainCommand}" IsEnabled="{Binding HasChain}" />
               <Button Content="Update in chain" Command="{Binding UpdateChainItemCommand}" IsEnabled="{Binding HasChain}" ToolTip.Tip="Stores the current settings in the chain entry being edited" />
               <Button Content="Clear" Command="{Binding ClearChainCommand}" IsEnabled="{Binding HasChain}" />
@@ -158,7 +156,7 @@
             </StackPanel>
           </Grid>
           <TextBlock DockPanel.Dock="Top" Text="Empty. Shape an effect and press Add to chain to build a processing chain (for example High-pass → Compressor → Reverb)."
-                     Classes="muted" FontSize="11.5" IsVisible="{Binding !HasChain}" />
+                     Classes="muted" FontSize="11.5" TextWrapping="Wrap" IsVisible="{Binding !HasChain}" />
           <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
             <ItemsControl ItemsSource="{Binding Chain}">
               <ItemsControl.ItemsPanel>

@@ -38,7 +38,11 @@ public static class DspAutoPreset
     /// Builds the preset for <paramref name="room"/> into slot 60 + <paramref name="node"/> of <paramref name="library"/> and
     /// returns its id (0 when the node is out of range or the shape's templates are missing).
     /// </summary>
-    public static int Construct(DspPresetFile library, RoomShape room, int node, out int shape)
+    /// <param name="detailed">
+    /// Beyond the engine: sizes are interpolated without the engine's five steps, and the surfaces' reflectivity also sets how long
+    /// and how loud the reverb is (the engine only moves its cutoff).
+    /// </param>
+    public static int Construct(DspPresetFile library, RoomShape room, int node, out int shape, bool detailed = false)
     {
         shape = Room;
         if (node < 0 || node >= AutoCount)
@@ -48,6 +52,7 @@ public static class DspAutoPreset
 
         var p = new Params
         {
+            Detailed = detailed,
             SkyAbove = room.SkyAbove,
             Width = room.Width,
             Length = room.Length,
@@ -78,13 +83,52 @@ public static class DspAutoPreset
         }
 
         var built = Interpolate(pmin, pmax, p);
+        if (detailed)
+        {
+            built = built with { Processors = built.Processors.Select(x => Absorb(x, room.SurfaceReflectivity)).ToArray() };
+        }
+
         int id = AutoBase + node;
         library.Set(built with { Id = id });
         return id;
     }
 
+    /// <summary>
+    /// Scales a reverb's feedback and gain by how much the solid surfaces reflect, relative to <c>surfaceproperties.txt</c>'s default
+    /// (0.66, which leaves the template as it is). An approximation, not engine behaviour.
+    /// </summary>
+    private static DspProcessorSpec Absorb(DspProcessorSpec spec, IReadOnlyList<double> surfaces)
+    {
+        var solid = surfaces.Where(r => r > 0).ToArray(); // 0 is an open side
+        if (solid.Length == 0 || spec.Type is not ("RVA" or "DLY"))
+        {
+            return spec;
+        }
+
+        double factor = Math.Pow(Math.Clamp(solid.Average(), 0.03, 1) / 0.66, 0.13); // 0.67 for carpet, 1.05 for tile
+        var values = spec.Params.ToArray();
+
+        // Never above the limit, unless the template already is: feedback near 1 would not die away.
+        void Scale(int index, double limit)
+        {
+            double max = Math.Max(Math.Abs(values[index]), limit);
+            values[index] = Math.Clamp(values[index] * factor, -max, max);
+        }
+
+        bool rva = spec.Type == "RVA";
+        Scale(rva ? 3 : 2, 0.96); // feedback
+        Scale(rva ? 4 : 3, 10); // gain
+        for (int i = 12; rva && i <= 14; i++)
+        {
+            Scale(i, 0.96); // feedback by width, depth and height
+        }
+
+        return spec with { Params = values };
+    }
+
     private sealed class Params
     {
+        public bool Detailed;
         public bool SkyAbove;
         public int Width;
         public int Length;
@@ -93,11 +137,11 @@ public static class DspAutoPreset
         public double FReflectivity;
         public double[] Surface = new double[6];
         public int Shape;
-        public int Size;
-        public int Len;
-        public int Wid;
-        public int Ht;
-        public int Reflectivity;
+        public double Size;
+        public double Len;
+        public double Wid;
+        public double Ht;
+        public double Reflectivity;
         public int Diffusion;
     }
 
@@ -117,10 +161,35 @@ public static class DspAutoPreset
         double d = p.FDiffusion;
         p.Diffusion = d <= 0.01 ? 0 : Between(d, 0.01, 0.1) ? 1 : Between(d, 0.1, 0.3) ? 2 : 3;
 
+        if (p.Detailed)
+        {
+            p.Size = Glide(l, 120, 240, 480, 1200);
+            p.Len = Glide(l, 144, 288, 576, 1152);
+            p.Wid = Glide(w, 72, 144, 288, 576);
+            p.Ht = Glide(h, 48, 128, 216, 384);
+            p.Reflectivity = Glide(r, 0.04, 0.5, 0.8);
+        }
+
         if (p.Shape != Courtyard && p.Shape != OpenCourtyard)
         {
-            p.Size = p.Shape is Street or Alley ? p.Wid : (p.Len + p.Wid) / 2;
+            double mean = (p.Len + p.Wid) / 2;
+            p.Size = p.Shape is Street or Alley ? p.Wid : p.Detailed ? Math.Max(0, mean - 0.25) : Math.Floor(mean); // the engine divides whole numbers, losing 0 or 0.5
         }
+    }
+
+    /// <summary>The engine's size class, which it gives in the middle of each class, gliding from one to the next instead of jumping.</summary>
+    private static double Glide(double value, params double[] thresholds)
+    {
+        double Middle(int i) => i == 0 ? thresholds[0] / 2 : i == thresholds.Length ? thresholds[^1] * 1.25 : (thresholds[i - 1] + thresholds[i]) / 2;
+        for (int i = 0; i < thresholds.Length; i++)
+        {
+            if (value < Middle(i + 1))
+            {
+                return i + Math.Max(0, (value - Middle(i)) / (Middle(i + 1) - Middle(i)));
+            }
+        }
+
+        return thresholds.Length;
     }
 
     private static void GetAutoShape(Params p)
@@ -197,7 +266,7 @@ public static class DspAutoPreset
     {
         // ADSP_InterpolatePreset, for the first and second instance of each processor type: start from the max template for
         // large spaces, the min one otherwise.
-        var baseline = p.Size > SizeMedium ? pmax : pmin;
+        var baseline = Math.Round(p.Size, MidpointRounding.AwayFromZero) > SizeMedium ? pmax : pmin;
         var procs = baseline.Processors.Select(x => Pad(x.Params)).ToArray();
         var types = baseline.Processors.Select(x => x.Type).ToArray();
         var minTypes = pmin.Processors.Select(x => x.Type).ToArray();
@@ -206,7 +275,7 @@ public static class DspAutoPreset
         for (int skip = 0; skip < 2; skip++)
         {
             // ADSP_InterpParam: lo + (hi - lo) × (index / indexMax), squared when exp.
-            void Interp(bool reversed, string type, int param, int index, int indexMax, bool exp)
+            void Interp(bool reversed, string type, int param, double index, int indexMax, bool exp)
             {
                 var (lo, loTypes, hi, hiTypes) = reversed ? (pmax, maxTypes, pmin, minTypes) : (pmin, minTypes, pmax, maxTypes);
                 int n = Find(types, type, skip);
@@ -224,7 +293,7 @@ public static class DspAutoPreset
             }
 
             // ADSP_SetParamIfNegative: a negative value in either template means "take it from the measured room".
-            void SetIfNegative(string type, int param, int index, int indexMax, double value)
+            void SetIfNegative(string type, int param, double index, int indexMax, double value)
             {
                 int n = Find(types, type, skip);
                 int a = Find(minTypes, type, skip);

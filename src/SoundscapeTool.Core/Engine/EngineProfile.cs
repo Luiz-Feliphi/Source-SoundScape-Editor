@@ -95,11 +95,10 @@ public sealed class EngineProfile
         LoopRandomPosition = true,
     };
 
-    /// <summary>The leaked engine source (nillerusr/source-engine, game/client/c_soundscape.cpp), with the Valve wiki's fadetime.</summary>
     public static readonly EngineProfile EngineSource = new(
         "engine-source",
         "Engine source (c_soundscape.cpp, later branches)",
-        "game/client/c_soundscape.cpp of nillerusr/source-engine, plus fadetime from the Valve wiki (tested there in Portal 2). Not checked against a shipped game: later branches (Portal 2, L4D2, CS:GO) are not installed here.",
+        "c_soundscape.cpp, plus fadetime from the Valve wiki (tested there in Portal 2). Not checked against a shipped game: later branches (Portal 2, L4D2, CS:GO) are not installed here.",
         verified: false,
         new[] { Keys.Dsp, Keys.DspPlayer, Keys.FadeTime, Keys.SoundMixer, Keys.DspVolume, Keys.PlayLooping, Keys.PlayRandom, Keys.PlaySoundscape },
         new[] { Keys.Volume, Keys.Pitch, Keys.Wave, Keys.Position, Keys.Attenuation, Keys.SoundLevel, Keys.SuppressOnRestore },

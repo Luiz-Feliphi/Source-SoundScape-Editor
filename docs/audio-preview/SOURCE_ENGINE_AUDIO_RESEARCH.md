@@ -2,8 +2,7 @@
 
 Research basis:
 
-- The 2018 HL2 source tree, cloned to `C:\Users\banke\dev-ref\hl2_src-2018` from `lua9520/source-engine-2018-hl2_src`. It sits outside this repository and none of it is copied into the app.
-- The nillerusr tree at `C:\Users\banke\dev-ref\source-engine`.
+- How the engine behaves, described in `../engine-behavior.md`.
 - The shipped x64 `client.dll` and `engine.dll` of TF2 and Garry's Mod, inspected with string and xref scans.
 
 Behaviour is described here, and the app reimplements it independently. Evidence grades used below:

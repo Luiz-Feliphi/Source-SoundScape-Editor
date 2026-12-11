@@ -10,6 +10,7 @@ namespace SoundscapeTool.App.Controls;
 /// <summary>
 /// Top-down map of the Spatial Preview (Source axes: +X right, +Y up; yaw 0 faces +X). Drag the listener or an emitter, W/A/S/D walk
 /// (Shift runs), Q/E or Ctrl+wheel turn, the wheel zooms, the right or middle button pans (which turns Follow off).
+/// With the Wall or Room tool a drag draws; otherwise walls can be dragged by the middle or an end, and Delete removes the selected one.
 /// The rings around the selected emitter are where the engine's distance gain reaches −6, −20, −40 (snd_gain_min) and −60 dB.
 /// </summary>
 public sealed class SpatialMapControl : Control
@@ -27,6 +28,10 @@ public sealed class SpatialMapControl : Control
     private static readonly IBrush ListenerBody = new SolidColorBrush(Color.Parse("#DCE0E6"));
     private static readonly IBrush Cone = new SolidColorBrush(Color.Parse("#22E6A23C"));
     private static readonly Pen LinkPen = new(new SolidColorBrush(Color.Parse("#AAE6A23C")), 1, new DashStyle(new[] { 4.0, 3.0 }, 0));
+    private static readonly Pen BlockedPen = new(new SolidColorBrush(Color.Parse("#CCE5534B")), 1.5, new DashStyle(new[] { 4.0, 3.0 }, 0));
+    private static readonly IBrush WallBrush = new SolidColorBrush(Color.Parse("#8A93A0"));
+    private static readonly IBrush RoofFill = new SolidColorBrush(Color.Parse("#225C9DDB"));
+    private static readonly Pen RoofPen = new(new SolidColorBrush(Color.Parse("#665C9DDB")), 1, new DashStyle(new[] { 5.0, 4.0 }, 0));
     private static readonly Typeface Face = new("Segoe UI");
 
     private static readonly (double Db, Color Color, string Label)[] Rings =
@@ -38,7 +43,11 @@ public sealed class SpatialMapControl : Control
     };
 
     private SpatialPreviewViewModel? _map;
-    private object? _dragging; // "listener", a SpatialEmitter, or "pan"
+    private object? _dragging; // "listener", "pan", "draw", a SpatialEmitter or a SpatialWall
+    private bool _wallMoved;
+    private int _wallEnd; // the end of the dragged wall that moves: 1, 2, or 0 for all of it
+    private (double X, double Y) _grab; // where a draw started, or the point of the wall that was grabbed
+    private (double X, double Y) _drawTo;
     private Point _panFrom;
     private double _viewX, _viewY;
 
@@ -112,6 +121,11 @@ public sealed class SpatialMapControl : Control
             _dragging = "pan";
             _panFrom = p;
         }
+        else if (map.IsDrawing)
+        {
+            _dragging = "draw";
+            _grab = _drawTo = Snap(ToWorld(p));
+        }
         else if (Distance(p, ToScreen(map.ListenerX, map.ListenerY)) <= 14)
         {
             _dragging = "listener";
@@ -128,7 +142,19 @@ public sealed class SpatialMapControl : Control
         }
         else
         {
-            return;
+            var wall = HitWall(map, p);
+
+            // A roof fills its whole room: the first click only selects it, or a drag on the floor would carry the roof away.
+            bool drag = wall is not null && (!wall.IsRoof || ReferenceEquals(wall, map.SelectedWall));
+            map.SelectedWall = wall;
+            if (!drag)
+            {
+                return;
+            }
+
+            _dragging = wall;
+            _grab = ToWorld(p);
+            _wallMoved = false;
         }
 
         e.Pointer.Capture(this);
@@ -167,14 +193,97 @@ public sealed class SpatialMapControl : Control
             case SpatialEmitter emitter:
                 map.MoveEmitter(emitter, wx, wy);
                 break;
+            case "draw":
+                _drawTo = Snap((wx, wy));
+                InvalidateVisual();
+                break;
+            case SpatialWall wall:
+                var before = (wall.X1, wall.Y1, wall.X2, wall.Y2);
+                if (_wallEnd == 0)
+                {
+                    var (dx, dy) = Snap((wx - _grab.X, wy - _grab.Y));
+                    (wall.X1, wall.Y1, wall.X2, wall.Y2) = (wall.X1 + dx, wall.Y1 + dy, wall.X2 + dx, wall.Y2 + dy);
+                    _grab = (_grab.X + dx, _grab.Y + dy);
+                }
+                else if (_wallEnd == 1)
+                {
+                    (wall.X1, wall.Y1) = Snap((wx, wy));
+                }
+                else
+                {
+                    (wall.X2, wall.Y2) = Snap((wx, wy));
+                }
+
+                bool flat = wall.X1 == wall.X2 && wall.Y1 == wall.Y2;
+                if (flat || (wall.IsRoof && (wall.X1 == wall.X2 || wall.Y1 == wall.Y2)))
+                {
+                    (wall.X1, wall.Y1, wall.X2, wall.Y2) = before; // not down to nothing
+                }
+
+                _wallMoved |= before != (wall.X1, wall.Y1, wall.X2, wall.Y2);
+                InvalidateVisual();
+                break;
         }
+    }
+
+    private static (double X, double Y) Snap((double X, double Y) p) =>
+        (Math.Round(p.X / SpatialWall.Grid) * SpatialWall.Grid, Math.Round(p.Y / SpatialWall.Grid) * SpatialWall.Grid);
+
+    /// <summary>The wall, else the roof, under the pointer; an end of the selected one wins and sets <see cref="_wallEnd"/>.</summary>
+    private SpatialWall? HitWall(SpatialPreviewViewModel map, Point p)
+    {
+        _wallEnd = 0;
+        if (map.SelectedWall is { } selected)
+        {
+            _wallEnd = Distance(p, ToScreen(selected.X1, selected.Y1)) <= 8 ? 1 : Distance(p, ToScreen(selected.X2, selected.Y2)) <= 8 ? 2 : 0;
+            if (_wallEnd != 0)
+            {
+                return selected;
+            }
+        }
+
+        return map.Walls.LastOrDefault(w => !w.IsRoof && SegmentDistance(p, ToScreen(w.X1, w.Y1), ToScreen(w.X2, w.Y2)) <= Math.Max(6, SpatialWall.Thickness / 2 * Scale))
+            ?? map.Walls.LastOrDefault(w => w.IsRoof && RoofRect(w).Contains(p));
+    }
+
+    private Rect RoofRect(SpatialWall roof) => new Rect(ToScreen(roof.X1, roof.Y1), ToScreen(roof.X2, roof.Y2)).Normalize();
+
+    private static double SegmentDistance(Point p, Point a, Point b)
+    {
+        var d = b - a;
+        double length = (d.X * d.X) + (d.Y * d.Y);
+        double t = length == 0 ? 0 : Math.Clamp((((p.X - a.X) * d.X) + ((p.Y - a.Y) * d.Y)) / length, 0, 1);
+        return Distance(p, a + (d * t));
     }
 
     protected override void OnPointerReleased(PointerReleasedEventArgs e)
     {
         base.OnPointerReleased(e);
+        var ended = _dragging;
         _dragging = null;
+        if (ended is "draw")
+        {
+            _map?.FinishDrawing(_grab.X, _grab.Y, _drawTo.X, _drawTo.Y);
+        }
+        else if (ended is SpatialWall && _wallMoved)
+        {
+            _map?.RebuildWalls();
+        }
+
         e.Pointer.Capture(null);
+    }
+
+    /// <summary>Another window took the mouse in the middle of a drag: the button's release will not come here.</summary>
+    protected override void OnPointerCaptureLost(PointerCaptureLostEventArgs e)
+    {
+        base.OnPointerCaptureLost(e);
+        if (_dragging is SpatialWall && _wallMoved)
+        {
+            _map?.RebuildWalls();
+        }
+
+        _dragging = null;
+        InvalidateVisual();
     }
 
     protected override void OnPointerWheelChanged(PointerWheelEventArgs e)
@@ -231,6 +340,14 @@ public sealed class SpatialMapControl : Control
             case Key.E or Key.Right:
                 map.Turn(e.KeyModifiers.HasFlag(KeyModifiers.Shift) ? -45 : -5);
                 break;
+            case Key.Delete when map.SelectedWall is not null:
+                map.RemoveWallCommand.Execute(null);
+                break;
+            case Key.Escape when map.IsDrawing:
+                _dragging = null;
+                map.DrawWall = map.DrawRoom = false;
+                InvalidateVisual();
+                break;
             default:
                 return;
         }
@@ -253,6 +370,7 @@ public sealed class SpatialMapControl : Control
         }
 
         DrawGrid(ctx, bounds);
+        DrawWalls(ctx, map);
         if (map.SelectedEmitter is { } selected)
         {
             DrawRings(ctx, selected);
@@ -262,8 +380,9 @@ public sealed class SpatialMapControl : Control
         if (map.SelectedEmitter is { } sel)
         {
             var at = ToScreen(sel.X, sel.Y);
-            ctx.DrawLine(LinkPen, listener, at);
-            Label(ctx, $"{sel.Distance:0} u · {sel.Distance / 39.37:0.#} m", new Point((listener.X + at.X) / 2 + 6, (listener.Y + at.Y) / 2 - 8), Accent, 11);
+            bool blocked = sel.WallDb < -0.01;
+            ctx.DrawLine(blocked ? BlockedPen : LinkPen, listener, at);
+            Label(ctx, FormattableString.Invariant($"{sel.Distance:0} u · {sel.Distance / 39.37:0.#} m") + (blocked ? FormattableString.Invariant($" · walls {sel.WallDb:0.#} dB") : string.Empty), new Point((listener.X + at.X) / 2 + 6, (listener.Y + at.Y) / 2 - 8), Accent, 11);
         }
 
         foreach (var marker in map.WorldMarkers)
@@ -338,6 +457,51 @@ public sealed class SpatialMapControl : Control
         Label(ctx, "+Y", new Point(origin.X + 4, Math.Min(bounds.Height - 16, Math.Max(4, origin.Y - 72))), new SolidColorBrush(Color.Parse("#9D84E3")), 10);
     }
 
+    private void DrawWalls(DrawingContext ctx, SpatialPreviewViewModel map)
+    {
+        foreach (var wall in map.Walls.OrderByDescending(w => w.IsRoof))
+        {
+            bool selected = ReferenceEquals(wall, map.SelectedWall);
+            var a = ToScreen(wall.X1, wall.Y1);
+            var b = ToScreen(wall.X2, wall.Y2);
+            if (wall.IsRoof)
+            {
+                var rect = RoofRect(wall);
+                ctx.DrawRectangle(RoofFill, selected ? new Pen(Accent, 2) : RoofPen, rect);
+                Label(ctx, "roof", new Point(rect.X + 12, rect.Y + 12), Muted, 10);
+            }
+            else
+            {
+                ctx.DrawLine(new Pen(selected ? Accent : WallBrush, Math.Max(3, SpatialWall.Thickness * Scale)), a, b);
+            }
+
+            if (selected)
+            {
+                ctx.DrawEllipse(Back, new Pen(Accent, 2), a, 5, 5);
+                ctx.DrawEllipse(Back, new Pen(Accent, 2), b, 5, 5);
+            }
+        }
+
+        if (_dragging is "draw")
+        {
+            var a = ToScreen(_grab.X, _grab.Y);
+            var b = ToScreen(_drawTo.X, _drawTo.Y);
+            double w = Math.Abs(_drawTo.X - _grab.X);
+            double h = Math.Abs(_drawTo.Y - _grab.Y);
+            var pen = new Pen(Accent, 2);
+            if (map.DrawRoom)
+            {
+                ctx.DrawRectangle(RoofFill, pen, new Rect(a, b).Normalize());
+            }
+            else
+            {
+                ctx.DrawLine(pen, a, b);
+            }
+
+            Label(ctx, map.DrawRoom ? $"{w:0} × {h:0} u" : $"{Math.Sqrt((w * w) + (h * h)):0} u", new Point(b.X + 10, b.Y + 6), Accent, 11);
+        }
+    }
+
     private void DrawRings(DrawingContext ctx, SpatialEmitter emitter)
     {
         var center = ToScreen(emitter.X, emitter.Y);
@@ -409,7 +573,7 @@ public sealed class SpatialMapControl : Control
         Label(ctx, e.Index.ToString(CultureInfo.InvariantCulture), new Point(p.X + 9, p.Y + 5), selected ? Accent : Text, 11);
         if (selected || e.Rules.Count > 0)
         {
-            string text = e.Enabled ? (e.Zone == AudibleZone.Everywhere ? "no attenuation" : $"{e.GainDb:0.#} dB") : "unset";
+            string text = e.Enabled ? (e.Zone == AudibleZone.Everywhere ? "no attenuation" : FormattableString.Invariant($"{e.GainDb:0.#} dB")) : "unset";
             Label(ctx, text, new Point(p.X + 9, p.Y - 18), Muted, 10);
         }
     }
@@ -465,7 +629,7 @@ public sealed class SpatialMapControl : Control
         double px = nice * Scale;
         var y = bounds.Height - 30;
         ctx.DrawLine(new Pen(Text, 2), new Point(bounds.Width - 20 - px, y), new Point(bounds.Width - 20, y));
-        Label(ctx, $"{nice:0} u = {nice / 39.37:0.##} m", new Point(bounds.Width - 20 - px, y - 16), Text, 10.5);
+        Label(ctx, FormattableString.Invariant($"{nice:0} u = {nice / 39.37:0.##} m"), new Point(bounds.Width - 20 - px, y - 16), Text, 10.5);
     }
 
     private static void Label(DrawingContext ctx, string text, Point at, IBrush brush, double size) =>

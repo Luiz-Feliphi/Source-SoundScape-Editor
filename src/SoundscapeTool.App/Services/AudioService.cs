@@ -117,6 +117,28 @@ public sealed class AudioService : IDisposable
 
     public void Pause() => _output?.Pause();
 
+    private bool _filesUnderwater;
+    private bool _auditioningFile; // PlayFile, not the audio editor's PlayClip
+
+    /// <summary>Files played from the Asset Browser are heard through the game's <c>dsp_water</c> preset.</summary>
+    public bool FilesUnderwater
+    {
+        get => _filesUnderwater;
+        set
+        {
+            _filesUnderwater = value;
+            SyncAuditionWater();
+        }
+    }
+
+    private void SyncAuditionWater()
+    {
+        if (Dsp is { } dsp)
+        {
+            dsp.AuditionUnderwater = _filesUnderwater && _auditioningFile;
+        }
+    }
+
     /// <summary>Plays one file on its own (Asset Browser), centred like an ambient sound, replacing the previous one.</summary>
     public ClipResult PlayFile(string wave)
     {
@@ -127,8 +149,10 @@ public sealed class AudioService : IDisposable
         }
 
         StopFile();
+        _auditioningFile = true;
+        SyncAuditionWater();
         var (l, r) = EngineSpatializer.Compute(1.0, 0, 0, 0, fromPlayer: true, omni: false);
-        _fileVoice = _output!.Mixer.Play(result.Clip, l, r, 100, tag: "file");
+        _fileVoice = _output!.Mixer.Play(result.Clip, l, r, 100, tag: "file", audition: true);
         Engine?.SetExternalSound(_fileVoice, wave);
         _output.Start();
         return result;
@@ -144,8 +168,10 @@ public sealed class AudioService : IDisposable
         }
 
         StopFile();
+        _auditioningFile = false;
+        SyncAuditionWater();
         var (l, r) = EngineSpatializer.Compute(1.0, 0, 0, 0, fromPlayer: true, omni: false);
-        _fileVoice = _output!.Mixer.Play(clip, l, r, pitch, tag: "file");
+        _fileVoice = _output!.Mixer.Play(clip, l, r, pitch, tag: "file", audition: true);
         _output.Start();
         return true;
     }

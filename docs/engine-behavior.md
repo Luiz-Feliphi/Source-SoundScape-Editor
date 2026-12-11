@@ -103,7 +103,7 @@ separados no preview; na engine, `S_AlterChannel` afeta só o primeiro encontrad
 
 ## 4. Perfis de engine (`EngineProfile`) **[B: client.dll lido; testes em `EngineProfileTests`]**
 
-O código vazado de 2013 não é o que todo jogo roda. As listas de chaves abaixo foram lidas das tabelas de strings
+Nem todo jogo roda a mesma versão da engine. As listas de chaves abaixo foram lidas das tabelas de strings
 que cada `client.dll` compara em `C_SoundscapeSystem` (objdump + pefile, x64). O perfil é escolhido pela pasta do
 jogo ativo (`garrysmod` → Garry's Mod; `portal2`/`csgo`/`left4dead*`/`swarm` → engine source; resto → Source 2013),
 ou à mão no preview ("Engine"). Validador, editor e simulação seguem o mesmo perfil.

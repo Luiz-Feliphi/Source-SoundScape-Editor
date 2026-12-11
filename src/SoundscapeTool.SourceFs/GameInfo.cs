@@ -102,6 +102,11 @@ public sealed class GameInfo
     /// <summary>Absolute locations for one search path value (tokens, wildcards and <c>_dir.vpk</c> collapsing).</summary>
     public IReadOnlyList<string> ExpandLocation(string value)
     {
+        if (value.Contains('\0'))
+        {
+            return Array.Empty<string>(); // no path can hold it: Path.GetFullPath throws, and the game's other paths would be lost
+        }
+
         string location = value;
         string baseDir = BaseDirectory;
         if (location.StartsWith(GameInfoPathToken, StringComparison.OrdinalIgnoreCase))

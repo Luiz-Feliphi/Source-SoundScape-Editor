@@ -88,6 +88,22 @@ Open it with **Spatial map** in the Soundscape Preview bar. It switches the prev
   edited (with undo).
 - Sounds placed at a world point (`origin`, Garry's Mod) are shown as diamonds.
 
+### Walls and DSP
+
+- **Wall**: drag a wall. **Room**: drag a rectangle, which makes four walls and a roof. Esc ends the tool. Ends snap to 16 units.
+- With the tool off, click a wall to select it. Drag it, drag an end to shorten it (that opens a doorway), or press Delete.
+- Outside every roof the listener is under the open sky.
+- The walls are traced by the code that traces a loaded `.bsp`: occlusion (−2.7 dB per hidden point) and the `dsp 1` room detector.
+- **Automatic room (dsp 1)** plays with `dsp_room 1`, so the reverb comes from the walls. It does not change the script.
+- **Soundscape's own dsp outdoors**: under a roof the walls make the reverb; under the open sky the soundscape's `dsp` plays,
+  when it sets one (a timed preset is measured instead). Walking in and out crossfades.
+- **Detailed rooms (not engine)** goes beyond the engine, as an approximation: every change of room is heard at once, sizes have no
+  steps, a doorway does not distort the room, and the surface also changes how long and how loud the reverb is. Off, it is exactly
+  the engine: a room is measured again only after 48 units and a 40 % change of size, and the surface changes only the highs.
+  A map loaded with "Map…" is always the engine's.
+- **Surface** takes its `audioreflectivity` from the active game's `surfaceproperties` scripts.
+- A map loaded with "Map…" replaces the drawn walls. The walls and these settings are kept in the settings for the next time.
+
 What is exact, and what is not:
 
 - **Exact (ported engine code):**
@@ -99,8 +115,7 @@ What is exact, and what is not:
   (`snd_gain_min`) and −60 dB, found by bisection on the ported function. A test checks that the gain at each ring
   matches.
 - **Not simulated:**
-  - walls and occlusion;
-  - the map's DSP room;
+  - your map's own walls (draw them, or load the map with "Map…"); sound does not bend around corners, as in the engine;
   - height (the map is flat; the listener's Z is kept);
   - Doppler;
   - the real `env_soundscape` position targets of your map. Positions are wherever you place them.

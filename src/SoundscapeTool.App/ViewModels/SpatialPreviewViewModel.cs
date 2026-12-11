@@ -104,6 +104,9 @@ public sealed partial class SpatialEmitter : ObservableObject
 
     public double GainDb { get; set; }
 
+    /// <summary>What the drawn walls take off this sound (0 = nothing in the way), in dB.</summary>
+    public double WallDb { get; set; }
+
     public double Left { get; set; }
 
     public double Right { get; set; }
@@ -161,7 +164,12 @@ public sealed partial class SpatialPreviewViewModel : ObservableObject
             {
                 Recompute();
             }
+            else if (e.PropertyName is nameof(PreviewViewModel.ListenerZ) && Acoustics is not null)
+            {
+                BuildWalls(); // the floor lies under the listener
+            }
         };
+        RestoreWalls();
         Recompute();
     }
 
@@ -188,7 +196,8 @@ public sealed partial class SpatialPreviewViewModel : ObservableObject
 
     public string EngineNote =>
         "Gain by distance and left/right panning come from the engine port (SND_GetGainFromMult, SpatializeChannel), the same the preview " +
-        "plays with. Not simulated: walls (occlusion), the DSP room of the map, and height (the map is flat; Z of the listener is kept).";
+        "plays with. Drawn walls are traced like a map's brushes: occlusion (SND_GetGainObscured) and the dsp 1 automatic room " +
+        "(DAS_CheckNewRoomDSP). Like the engine, sound does not bend around corners. Height is flat (Z of the listener is kept).";
 
     private static SpatialEmitter NewEmitter(int i)
     {
@@ -261,13 +270,15 @@ public sealed partial class SpatialPreviewViewModel : ObservableObject
             e.Left = l;
             e.Right = r;
             e.Zone = ZoneOf(e.SoundLevel, e.Distance);
+            e.WallDb = WallLoss(e);
             string side = Math.Abs(e.Azimuth) < 15 ? "in front" : Math.Abs(e.Azimuth) > 165 ? "behind" : e.Azimuth > 0 ? $"{e.Azimuth:0}° right" : $"{-e.Azimuth:0}° left";
             string where = FormattableString.Invariant($"{e.Name}{(e.Enabled ? string.Empty : " (unset in the map)")} at ({e.X:0}, {e.Y:0}) · {e.Distance:0} u ({e.Distance / 39.37:0.#} m), {side}");
             string level = FormattableString.Invariant($"level {e.SoundLevel} dB{(e.Rules.Count == 0 ? " (display level: no rule uses this position)" : string.Empty)}");
             string gain = e.Zone == AudibleZone.Everywhere ? "no attenuation (sound level 0)"
                 : FormattableString.Invariant($"distance gain {e.GainDb:0.#} dB ({e.Zone.ToString().ToLowerInvariant()})");
             string pan = FormattableString.Invariant($"L {e.Left:0.00} / R {e.Right:0.00}") + (e.Playing > 0 ? $" · {e.Playing} playing" : string.Empty);
-            e.Readout = $"{where} · {level} · {gain} · {pan}";
+            string walls = e.WallDb < -0.01 ? FormattableString.Invariant($" · walls {e.WallDb:0.#} dB") : string.Empty;
+            e.Readout = $"{where} · {level} · {gain}{walls} · {pan}";
         }
 
         OnPropertyChanged(nameof(ListenerText));
@@ -276,6 +287,7 @@ public sealed partial class SpatialPreviewViewModel : ObservableObject
         OnPropertyChanged(nameof(ListenerY));
         OnPropertyChanged(nameof(ListenerYaw));
         OnPropertyChanged(nameof(IsActive));
+        OnPropertyChanged(nameof(RoomText));
         Changed?.Invoke();
     }
 
@@ -338,7 +350,30 @@ public sealed partial class SpatialPreviewViewModel : ObservableObject
     public void Walk(double forward, double right)
     {
         double yaw = ListenerYaw * Math.PI / 180;
-        SetListener(ListenerX + (forward * Math.Cos(yaw)) + (right * Math.Sin(yaw)), ListenerY + (forward * Math.Sin(yaw)) - (right * Math.Cos(yaw)));
+        double dx = (forward * Math.Cos(yaw)) + (right * Math.Sin(yaw));
+        double dy = (forward * Math.Sin(yaw)) - (right * Math.Cos(yaw));
+
+        // The step really taken, which is whole units: rounded after the test below, it could end inside a wall walked along.
+        dx = Math.Round(ListenerX + dx) - ListenerX;
+        dy = Math.Round(ListenerY + dy) - ListenerY;
+        if (Blocked(dx, dy))
+        {
+            // Slide along the wall.
+            if (!Blocked(dx, 0))
+            {
+                dy = 0;
+            }
+            else if (!Blocked(0, dy))
+            {
+                dx = 0;
+            }
+            else
+            {
+                return;
+            }
+        }
+
+        SetListener(ListenerX + dx, ListenerY + dy);
     }
 
     public void Turn(double degrees) => _preview.ListenerYaw = Normalize(ListenerYaw + degrees);

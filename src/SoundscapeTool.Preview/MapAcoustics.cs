@@ -59,11 +59,29 @@ public sealed class MapAcoustics
 
     public BspMap Map => _map;
 
+    /// <summary>
+    /// Beyond the engine, for drawn walls: every change of room is followed at once (the engine waits for 48 units of walking and a
+    /// 40 % change, and reuses the presets of rooms in sight) and the preset is built in detail (<see cref="DspAutoPreset.Construct"/>).
+    /// </summary>
+    public bool Detailed { get; init; }
+
+    /// <summary>
+    /// The preset heard under the open sky instead of a measured one; 0 measures there too. It goes through <c>dsp_automatic</c>, so
+    /// walking in and out crossfades (switching <c>dsp_room</c> would cut one reverb and freeze the other's tail until the way back).
+    /// </summary>
+    public int OutdoorPreset { get; set; }
+
     /// <summary>The room the detector measured last (shape, size, reflectivity), or null.</summary>
     public string? LastRoom { get; private set; }
 
     /// <summary>Raised on the audio thread when the detector builds a new <c>dsp_automatic</c> preset (preset id, description).</summary>
     public event Action<int, string>? RoomChanged;
+
+    /// <summary>
+    /// Goes on numbering presets after <paramref name="previous"/>: the DSP ignores a preset id equal to the current one, so a new
+    /// map starting over at the first slot would leave the old map's room playing.
+    /// </summary>
+    internal void ContinueAfter(MapAcoustics previous) => _storeNext = previous._storeNext;
 
     // ---- per frame -------------------------------------------------------------------------------------------
 
@@ -382,6 +400,7 @@ public sealed class MapAcoustics
         public double RangeMax;
         public double Dist;
         public RoomState Room = new();
+        public string? Description;
     }
 
     private void InitRoomVectors()
@@ -442,7 +461,23 @@ public sealed class MapAcoustics
             return;
         }
 
-        if (!_createNewNode)
+        // A timed preset would never end here: dsp_automatic has no "back to the one before".
+        int outdoors = OutdoorPreset;
+        if (_room.SkyAbove && outdoors > 0 && library.Find(outdoors) is { Duration: <= 0 })
+        {
+            if (bus.AutomaticPreset != outdoors)
+            {
+                bus.AutomaticPreset = outdoors;
+                _room.LastDspChange = time;
+            }
+
+            LastRoom = FormattableString.Invariant($"open sky, the soundscape's own dsp {outdoors}");
+            _lastNode = null; // whatever comes next is another room
+            ResetNodes();
+            return;
+        }
+
+        if (!_createNewNode && !Detailed)
         {
             if (!CheckNextNode())
             {
@@ -459,6 +494,7 @@ public sealed class MapAcoustics
                 }
 
                 bus.AutomaticPreset = preset;
+                LastRoom = _lastNode!.Description;
                 ResetNodes();
                 return;
             }
@@ -470,11 +506,11 @@ public sealed class MapAcoustics
             var surfaces = _room.ReflWalls.Select(r => (double)r).ToArray();
             var shape = new RoomShape(_room.SkyAbove, _room.WidthMax, _room.LengthMax, _room.HeightMax, 0, _room.ReflAvg, surfaces);
             int node = _storeNext;
-            int preset = DspAutoPreset.Construct(library, shape, node, out int shapeKind);
+            int preset = DspAutoPreset.Construct(library, shape, node, out int shapeKind, Detailed);
             bus.AutomaticPreset = preset;
             _room.LastDspChange = time;
             StoreNode(preset);
-            LastRoom = FormattableString.Invariant(
+            _lastNode!.Description = LastRoom = FormattableString.Invariant(
                 $"{DspAutoPreset.ShapeName(shapeKind)} {_room.LengthMax / 12.0:0}×{_room.WidthMax / 12.0:0} ft, {_room.HeightMax / 12.0:0} ft high{(_room.SkyAbove ? ", sky above" : string.Empty)}, reflectivity {_room.ReflAvg:0.00}");
             RoomChanged?.Invoke(preset, LastRoom);
         }
@@ -581,6 +617,16 @@ public sealed class MapAcoustics
     private bool CheckNewRoom()
     {
         var prev = _lastNode?.Room;
+        if (Detailed)
+        {
+            // Not the engine's test: any change that can be heard, against the room of the preset now playing.
+            return prev is null || _room.SkyAbove != prev.SkyAbove
+                || PercentDifference(_room.WidthMax, prev.WidthMax) > 0.15
+                || PercentDifference(_room.LengthMax, prev.LengthMax) > 0.15
+                || PercentDifference(_room.HeightMax, prev.HeightMax) > 0.15
+                || _room.ReflWalls.Where((r, i) => Math.Abs(r - prev.ReflWalls[i]) > 0.05).Any();
+        }
+
         bool newRoom = true;
         if (prev is not null)
         {
@@ -670,7 +716,7 @@ public sealed class MapAcoustics
         room.Wall++;
         if (room.Wall == Walls)
         {
-            bool good = CalcRoomProps(room);
+            bool good = CalcRoomProps(room, Detailed);
             room.Wall = 0;
             room.Ready = good;
             return good;
@@ -721,7 +767,7 @@ public sealed class MapAcoustics
     }
 
     /// <summary><c>DAS_CalcRoomProps</c>: width, length, height, reflectivities and sky from the 20 traces.</summary>
-    private static bool CalcRoomProps(RoomState room)
+    private static bool CalcRoomProps(RoomState room, bool detailed)
     {
         bool diagonalSky = false;
         for (int i = DiagUp; i < Up; i++)
@@ -729,7 +775,7 @@ public sealed class MapAcoustics
             diagonalSky |= room.SkyHits[i] > 0;
         }
 
-        if (diagonalSky && !(room.SkyHits[Up] > 0))
+        if (diagonalSky && !(room.SkyHits[Up] > 0) && !detailed)
         {
             return false; // under an overhang, or just inside a window or doorway
         }
@@ -766,6 +812,16 @@ public sealed class MapAcoustics
             j = iMax > 1 ? 2 : 0;
         }
 
+        if (detailed && room.SkyHits[Up] == 0)
+        {
+            // A ray that got out through a doorway must not stretch the room: use the pair of spans that stayed inside.
+            bool Leaks(int first) => Enumerable.Range(first, 4).Any(i => room.Reflect[i] == 0);
+            if (Leaks(j * 2) && !Leaks(j == 0 ? 4 : 0))
+            {
+                j = 2 - j;
+            }
+        }
+
         room.WidthMax = Math.Min(dist[j], dist[j + 1]);
         room.LengthMax = Math.Max(dist[j], dist[j + 1]);
         int heightMax = 0;
@@ -774,7 +830,7 @@ public sealed class MapAcoustics
             heightMax = Math.Max(heightMax, room.Dist[i]);
         }
 
-        room.HeightMax = heightMax;
+        room.HeightMax = detailed && room.SkyHits[Up] == 0 ? room.Dist[Up] : heightMax;
 
         float refl = 0;
         for (int k = 0, i = j * 2; i < 4 + (j * 2); i++, k++)
@@ -819,6 +875,12 @@ public sealed class MapAcoustics
         for (int i = DiagUp; i < Down; i++)
         {
             room.SkyAbove |= room.SkyHits[i] > 0;
+        }
+
+        if (detailed)
+        {
+            room.SkyAbove = room.SkyHits[Up] > 0; // a doorway in sight does not take the roof off
+            room.ReflWalls[4] = room.Reflect[Up];
         }
 
         return true;

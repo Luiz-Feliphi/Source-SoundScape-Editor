@@ -617,7 +617,9 @@ internal sealed class Reverb : IDspProcessor
 
 /// <summary>
 /// <c>AMP</c>: gain with optional clipping distortion. With a modulation rate the gain glides, every 1/rate seconds, to a new value
-/// between gain×(1−depth) and gain: random when <c>rand</c> is set, otherwise alternating between the two.
+/// between gain×(1−depth) and gain: random when <c>rand</c> is set. Without it the engine means to alternate between the two, but its
+/// ramp (<c>POS_ONE_GetNext</c>) ends one unit short of the target, <c>gain == G1</c> never holds and the gain drops once and stays there:
+/// underwater (preset 14) is steadily quieter, it does not pulse.
 /// </summary>
 internal sealed class Amplifier : IDspProcessor
 {
@@ -633,7 +635,6 @@ internal sealed class Amplifier : IDspProcessor
     private readonly Ramp _ramp = new();
     private readonly Random _rng = new();
     private int _gain;
-    private int _target;
     private int _modCurrent;
     private bool _changing;
 
@@ -681,8 +682,6 @@ internal sealed class Amplifier : IDspProcessor
             _gain = _ramp.Next();
             if (_ramp.HitEnd)
             {
-                // "always hit target": the alternating mode compares the gain with its two ends.
-                _gain = _target;
                 _changing = false;
             }
         }
@@ -692,9 +691,9 @@ internal sealed class Amplifier : IDspProcessor
             _modCurrent = _modTime;
             int g1 = _gainMax - ((_gainMax * _depth) >> 12);
             int g2 = _gainMax;
-            _target = _random ? _rng.Next(Math.Min(g1, g2), Math.Max(g1, g2) + 1) : (_gain == g1 ? g2 : g1);
+            int target = _random ? _rng.Next(Math.Min(g1, g2), Math.Max(g1, g2) + 1) : (_gain == g1 ? g2 : g1);
             _changing = true;
-            _ramp.Init(_glide, _rate, _gain, _target);
+            _ramp.Init(_glide, _rate, _gain, target);
         }
 
         return output;

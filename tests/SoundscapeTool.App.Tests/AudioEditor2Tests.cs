@@ -232,6 +232,104 @@ public sealed class AudioEditor2Tests
         Assert.True(map.Slots().First().Azimuth > 45);
     }
 
+    [AvaloniaFact]
+    public void Drawn_walls_block_the_sound_and_the_listener_until_they_are_removed()
+    {
+        var vm = NewSession();
+        var map = vm.Preview.Spatial;
+        map.UseInPreviewCommand.Execute(null);
+        map.ResetListenerCommand.Execute(null);
+        map.MoveEmitter(map.Emitters[0], 512, 0);
+        Assert.Equal(0, map.Emitters[0].WallDb);
+
+        map.DrawRoom = true;
+        map.FinishDrawing(0, 0, 0, 0); // a click without a drag
+        Assert.Empty(map.Walls);
+        map.FinishDrawing(-128, -128, 128, 128);
+        Assert.Equal(5, map.Walls.Count); // four walls and the roof
+        Assert.Equal(3 * -2.70, map.Emitters[0].WallDb, 2); // the engine's loss with every extent point hidden
+        Assert.Contains("walls", map.Emitters[0].Readout);
+
+        for (int i = 0; i < 20; i++)
+        {
+            map.Walk(16, 0);
+        }
+
+        Assert.Equal(96, map.ListenerX); // the wall's face is at 120; the body stops 16 units or more before it
+        map.Turn(45);
+        for (int i = 0; i < 4; i++)
+        {
+            map.Walk(16, 0);
+        }
+
+        Assert.InRange(map.ListenerX, 96, 119); // slides along the wall, never through it
+        Assert.True(map.ListenerY > 32);
+        map.SetListener(96, 0);
+
+        map.SelectedWall = map.Walls.Single(w => !w.IsRoof && w.X1 == 128 && w.X2 == 128);
+        map.RemoveWallCommand.Execute(null);
+        map.Turn(-45);
+        map.Walk(64, 0);
+        Assert.Equal(160, map.ListenerX);
+        Assert.Equal(0, map.Emitters[0].WallDb);
+
+        map.DrawWall = true;
+        Assert.False(map.DrawRoom);
+
+        // Almost along a slanted wall: steps are whole units, and rounding one must not end inside the wall and out the other side.
+        map.ClearWallsCommand.Execute(null);
+        map.FinishDrawing(-8000, -1832, 8000, 1832);
+        for (int start = 20; start < 40; start++)
+        {
+            map.SetListener(-7000, -1603 - start);
+            map.FaceTowards(map.ListenerX + (1000 * Math.Cos(13 * Math.PI / 180)), map.ListenerY + (1000 * Math.Sin(13 * Math.PI / 180)));
+            while (map.ListenerX < 7000)
+            {
+                double x = map.ListenerX;
+                map.Walk(16, 0);
+                Assert.True(map.ListenerY < map.ListenerX * 0.229, $"crossed the wall at ({map.ListenerX}, {map.ListenerY}) from {start}");
+                if (map.ListenerX == x)
+                {
+                    break;
+                }
+            }
+        }
+
+        map.ResetListenerCommand.Execute(null);
+        map.ClearWallsCommand.Execute(null);
+        Assert.Null(map.Acoustics);
+    }
+
+    [AvaloniaFact]
+    public void Drawn_walls_and_their_settings_come_back_in_the_next_session()
+    {
+        var map = NewSession().Preview.Spatial;
+        map.ClearWallsCommand.Execute(null);
+        map.DrawRoom = true;
+        map.FinishDrawing(-128, -64, 128, 64);
+        map.Surface = "carpet";
+        map.WallHeight = 256;
+        map.OwnDspOutdoors = false;
+        map.DetailedRooms = false;
+
+        var next = NewSession().Preview.Spatial;
+        Assert.Equal(map.Walls.Select(w => (w.X1, w.Y1, w.X2, w.Y2, w.IsRoof)), next.Walls.Select(w => (w.X1, w.Y1, w.X2, w.Y2, w.IsRoof)));
+        Assert.NotNull(next.Acoustics);
+        Assert.Equal(("carpet", 256.0, true, false, false), (next.Surface, next.WallHeight, next.AutomaticRoom, next.OwnDspOutdoors, next.DetailedRooms));
+        next.ClearWallsCommand.Execute(null);
+        Assert.Empty(NewSession().Preview.Spatial.Walls);
+
+        // A settings file edited by hand must not stop the application.
+        var settings = AppSettings.Load();
+        settings.SpatialWalls = new WallLayout(new[] { null!, new WallLine(1e300, 0, 0, 0, false), new WallLine(0, 0, 64, 0, false) }, "lava", -5, true, true, true);
+        settings.Save();
+        var damaged = NewSession().Preview.Spatial;
+        Assert.Single(damaged.Walls);
+        Assert.Equal(("concrete", 96.0), (damaged.Surface, damaged.WallHeight));
+        settings.SpatialWalls = null;
+        settings.Save();
+    }
+
     // ---------------------------------------------------------------- Effects Studio and envelope
 
     [AvaloniaFact]
@@ -291,15 +389,42 @@ public sealed class AudioEditor2WindowTests
 
         var spatial = new SoundscapeTool.App.Views.SpatialPreviewWindow { DataContext = vm.Preview.Spatial };
         spatial.Show();
+        vm.Preview.Spatial.DrawRoom = true;
+        vm.Preview.Spatial.FinishDrawing(-256, -256, 256, 256);
+        vm.Preview.Spatial.SelectedWall = vm.Preview.Spatial.Walls[1];
         vm.Preview.Spatial.Walk(64, 0);
 
         Avalonia.Threading.Dispatcher.UIThread.RunJobs();
         Avalonia.Headless.AvaloniaHeadlessPlatform.ForceRenderTimerTick();
         Assert.True(studio.IsVisible);
         Assert.True(spatial.IsVisible);
+
+        // With a real mouse: one click on a room's floor must not carry its roof away, only a second drag does.
+        var map = vm.Preview.Spatial;
+        var control = Avalonia.Controls.ControlExtensions.FindControl<SoundscapeTool.App.Controls.SpatialMapControl>(spatial, "MapControl")!;
+        map.DrawRoom = false;
+        map.SelectedWall = null;
+        map.SetListener(0, 0);
+        map.Follow = true;
+        map.UnitsPerPixel = 2;
+        var floor = Avalonia.VisualExtensions.TranslatePoint(control, new Avalonia.Point((control.Bounds.Width / 2) - 40, (control.Bounds.Height / 2) - 60), spatial)!.Value;
+        var roof = map.Walls.Single(w => w.IsRoof);
+        void DragFloor()
+        {
+            Avalonia.Headless.HeadlessWindowExtensions.MouseDown(spatial, floor, Avalonia.Input.MouseButton.Left);
+            Avalonia.Headless.HeadlessWindowExtensions.MouseMove(spatial, floor + new Avalonia.Point(64, 0));
+            Avalonia.Headless.HeadlessWindowExtensions.MouseUp(spatial, floor + new Avalonia.Point(64, 0), Avalonia.Input.MouseButton.Left);
+        }
+
+        DragFloor();
+        Assert.Same(roof, map.SelectedWall);
+        Assert.Equal(-256, roof.X1);
+        DragFloor();
+        Assert.Equal(-128, roof.X1);
         await AudioEditor2Tests.SettleAsync(vm.AudioEditor.Studio);
         Assert.NotNull(vm.AudioEditor.Studio.Graph);
         studio.Close();
+        vm.Preview.Spatial.ClearWallsCommand.Execute(null); // they are saved, and other tests start without walls
         spatial.Close();
     }
 }

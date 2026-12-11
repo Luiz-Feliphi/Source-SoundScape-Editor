@@ -38,6 +38,12 @@ public static class AppPaths
     public static string InstallationsFile => Path.Combine(ConfigDirectory, "installations.json");
 }
 
+/// <summary>The drawn walls of the Spatial Preview as saved in the settings.</summary>
+public sealed record WallLayout(IReadOnlyList<WallLine>? Walls, string? Surface, double Height, bool AutomaticRoom, bool OwnDspOutdoors, bool DetailedRooms);
+
+/// <summary>One wall (or roof) of a <see cref="WallLayout"/>.</summary>
+public sealed record WallLine(double X1, double Y1, double X2, double Y2, bool IsRoof);
+
 /// <summary>User preferences persisted as JSON (<c>%AppData%/SoundscapeTool/settings.json</c>).</summary>
 public sealed class AppSettings
 {
@@ -79,6 +85,9 @@ public sealed class AppSettings
 
     /// <summary>Features whose "NEW" tag the user has already seen (hovered or clicked); see <c>Controls.NewBadge</c>.</summary>
     public HashSet<string> SeenFeatures { get; set; } = new();
+
+    /// <summary>The walls drawn in the Spatial Preview, with their settings; null until something is drawn.</summary>
+    public WallLayout? SpatialWalls { get; set; }
 
     public static AppSettings Load()
     {

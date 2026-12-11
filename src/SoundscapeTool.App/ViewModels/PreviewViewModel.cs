@@ -312,8 +312,8 @@ public sealed partial class PreviewViewModel : ObservableObject, IDisposable
         }
 
         _map = map;
-        _audio.Engine?.SetMap(map);
         MapName = map.Name;
+        PushGeometry();
         FollowMapWater();
         if (MoveToSoundscape(_main.SelectedSoundscape?.Soundscape?.Name))
         {
@@ -336,8 +336,21 @@ public sealed partial class PreviewViewModel : ObservableObject, IDisposable
     private void UnloadMap()
     {
         _map = null;
-        _audio.Engine?.SetMap(null);
         MapName = string.Empty;
+        PushGeometry();
+    }
+
+    /// <summary>What the preview traces: the loaded map or, with the "Spatial map" setup, the walls drawn on it.</summary>
+    private MapAcoustics? Geometry => _map ?? (SelectedPreset.Id == SpatialPresetId ? Spatial.Acoustics : null);
+
+    /// <summary>Hands the geometry to the running preview; drawn walls can also force <c>dsp_room 1</c>.</summary>
+    public void PushGeometry()
+    {
+        if (_audio.Engine is { } engine)
+        {
+            engine.SetMap(Geometry);
+            engine.ForceAutomaticRoom(_map is null && Geometry is not null && Spatial.AutomaticRoom, Spatial.OwnDspOutdoors);
+        }
     }
 
     /// <summary>Reads the BSP and resolves every material's audio reflectivity now, so the audio thread never touches the disk.</summary>
@@ -450,6 +463,7 @@ public sealed partial class PreviewViewModel : ObservableObject, IDisposable
     /// <summary>The game or the choice changed: everything that depends on the profile follows.</summary>
     public void OnProfileChanged()
     {
+        Spatial.OnGameChanged();
         OnPropertyChanged(nameof(ActiveProfile));
         OnPropertyChanged(nameof(ProfileInfo));
         OnPropertyChanged(nameof(ShowListenerOrigin));
@@ -521,6 +535,11 @@ public sealed partial class PreviewViewModel : ObservableObject, IDisposable
         _main.Settings.ListenerPreset = value.Id;
         OnPropertyChanged(nameof(ShowListenerOrigin));
         Spatial?.Recompute();
+        if (Spatial?.Acoustics is not null)
+        {
+            PushGeometry();
+        }
+
         RestartIfPlaying();
     }
 
@@ -627,6 +646,15 @@ public sealed partial class PreviewViewModel : ObservableObject, IDisposable
         SyncUnderwaterAmbience();
         _timer.Stop();
         Poll();
+
+        // The paused device has not run the stop yet: the snapshot still lists the sounds.
+        Spatial.Update(null);
+        foreach (var rule in _main.Rules)
+        {
+            rule.IsActive = false;
+            rule.Level = 0;
+        }
+
         ActiveSounds.Clear();
         _activeById.Clear();
         Upcoming.Clear();
@@ -722,9 +750,9 @@ public sealed partial class PreviewViewModel : ObservableObject, IDisposable
 
         engine.Seed = int.TryParse(Seed, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out int seed) ? seed : null;
         engine.Profile = ActiveProfile;
-        if (engine.Map != _map)
+        if (engine.Map != Geometry)
         {
-            engine.SetMap(_map);
+            PushGeometry();
         }
 
         if (fresh)
@@ -742,7 +770,7 @@ public sealed partial class PreviewViewModel : ObservableObject, IDisposable
         SyncUnderwaterAmbience();
         PlayingName = soundscape.Name;
         int missing = loaded.Count(r => !r.Ok);
-        Status = $"Playing {soundscape.Name} · {listener.Name} · {ActiveProfile.Name}" + (missing > 0 ? $" · {missing} file(s) could not be loaded (see log)" : string.Empty);
+        Status = $"Playing {soundscape.Name} · {listener.Name}{(_map is null && Geometry is not null ? " with drawn walls" : string.Empty)} · {ActiveProfile.Name}" + (missing > 0 ? $" · {missing} file(s) could not be loaded (see log)" : string.Empty);
         _timer.Start();
     }
 
@@ -759,7 +787,10 @@ public sealed partial class PreviewViewModel : ObservableObject, IDisposable
         _liveTimer = new DispatcherTimer(TimeSpan.FromMilliseconds(350), DispatcherPriority.Background, (sender, args) =>
         {
             ((DispatcherTimer)sender!).Stop();
-            _ = StartAsync(_main.Library.Find(PlayingName) ?? _main.SelectedSoundscape?.Soundscape, restart: false);
+            if (IsPlaying)
+            {
+                _ = StartAsync(_main.Library.Find(PlayingName) ?? _main.SelectedSoundscape?.Soundscape, restart: false);
+            }
         });
         _liveTimer.Start();
     }

@@ -261,6 +261,33 @@ public sealed class DspAutoPresetTests
         Assert.Equal(80 + (220 * 0.64), preset.Processors[0].Get(0), 2); // size_max interpolates exponentially
     }
 
+    [Fact]
+    public void Detailed_rooms_tell_apart_sizes_and_surfaces_the_engine_gives_the_same_reverb()
+    {
+        double Feedback(int size, double reflectivity, bool detailed)
+        {
+            var library = DspPresetFile.Parse(Templates);
+            DspAutoPreset.Construct(library, new RoomShape(false, size, size, 128, 0, reflectivity, Enumerable.Repeat(reflectivity, 6).ToArray()), 0, out _, detailed);
+            return library.Find(60)!.Processors[0].Get(3);
+        }
+
+        Assert.Equal(Feedback(300, 0.66, false), Feedback(500, 0.66, false));
+        Assert.True(Feedback(300, 0.66, true) < Feedback(500, 0.66, true));
+
+        Assert.Equal(Feedback(300, 0.03, false), Feedback(300, 0.99, false));
+        Assert.True(Feedback(300, 0.03, true) < Feedback(300, 0.66, true) - 0.1);
+        Assert.True(Feedback(300, 0.66, true) < Feedback(300, 0.99, true));
+
+        // The default surface (0.66) at the middle of a size class is the engine's own reverb, or nearly.
+        Assert.Equal(Feedback(432, 0.66, false), Feedback(432, 0.66, true), 0.01);
+
+        // Whatever the room, the feedback stays below 1: the reverb always dies away.
+        foreach (int size in new[] { 100, 120, 121, 1200, 1201, 9600 })
+        {
+            Assert.InRange(Feedback(size, 1, true), 0, 0.96);
+        }
+    }
+
     [Theory]
     [InlineData(false, 40, 400, 96, "duct")]
     [InlineData(false, 80, 400, 96, "hall")]
@@ -435,6 +462,152 @@ public sealed class MapAcousticsTests
         double open = Rms(false);
         Assert.True(open > 0.01);
         Assert.Equal(ThreePointsHidden, Rms(true) / open, 2);
+    }
+}
+
+public sealed class DrawnWallsTests
+{
+    private const int Rate = 44100;
+
+    /// <summary>Floor, four walls (the east one with an optional doorway) and a roof, 160 units high.</summary>
+    private static IEnumerable<BoxBrush> Room(float x, float half, bool door = false)
+    {
+        const string m = "concrete";
+        yield return new(new(x - half - 8, 0), new(x + half + 8, 0), (2 * half) + 16, 160, 176, m);
+        yield return new(new(x - half, -half), new(x + half, -half), 16, 0, 176, m);
+        yield return new(new(x - half, half), new(x + half, half), 16, 0, 176, m);
+        yield return new(new(x - half, -half), new(x - half, half), 16, 0, 176, m);
+        if (door)
+        {
+            yield return new(new(x + half, -half), new(x + half, -32), 16, 0, 176, m);
+            yield return new(new(x + half, 32), new(x + half, half), 16, 0, 176, m);
+        }
+        else
+        {
+            yield return new(new(x + half, -half), new(x + half, half), 16, 0, 176, m);
+        }
+    }
+
+    private static MapAcoustics Walls(params IEnumerable<BoxBrush>[] rooms) =>
+        new(BspMap.FromBoxes(rooms.SelectMany(r => r).Prepend(new BoxBrush(new(-9000, 0), new(9000, 0), 18000, -16, 0, "concrete")).ToArray()), "drawn walls") { Detailed = true };
+
+    private static DspBus BusWithPresets()
+    {
+        var bus = new DspBus(Rate);
+        bus.SetLibrary(DspPresetFile.Parse(string.Join("\n", Enumerable.Range(0, 134).Select(i =>
+            $"{{ {i} LINEAR 0.3 0.8 {(i == 7 ? "2.0" : "0.0")} 0.0 80 0.5 {{ RVA 80.0 30.0 2 0.78 1.1 6000 1 0 0 0 0 0 0 0 0 0 }} }}"))));
+        bus.SetCvars(DspBus.AutomaticRoom, 0);
+        return bus;
+    }
+
+    [Fact]
+    public void Walking_in_and_out_changes_between_the_measured_rooms_and_the_soundscapes_own_dsp()
+    {
+        var map = Walls(Room(0, 128), Room(1000, 136));
+        map.OutdoorPreset = 5;
+        var bus = BusWithPresets();
+        double time = 0;
+        int At(float x)
+        {
+            for (int i = 0; i < 40; i++)
+            {
+                map.BeginFrame(time += 0.02, ListenerSetup.NoPositions().At(new Vector3(x, 0, 64), 0), bus);
+            }
+
+            return bus.AutomaticPreset;
+        }
+
+        int inside = At(0);
+        Assert.InRange(inside, 60, 99);
+        Assert.Equal(inside, At(20)); // the same room: no new preset
+        Assert.Equal(5, At(500));
+        Assert.Equal(5, At(520));
+        Assert.Contains("own dsp 5", map.LastRoom);
+        Assert.InRange(At(0), 60, 99); // the same room again, after the outdoors preset
+        Assert.StartsWith("room", map.LastRoom);
+
+        map.OutdoorPreset = 7; // a timed preset cannot end there: measured instead
+        Assert.InRange(At(500), 60, 99);
+        map.OutdoorPreset = 999; // not in the file
+        Assert.InRange(At(0), 60, 99);
+        Assert.InRange(At(500), 60, 99);
+    }
+
+    [Fact]
+    public void A_doorway_neither_stretches_a_detailed_room_nor_takes_its_roof_off()
+    {
+        string Measure(bool door)
+        {
+            var map = Walls(Room(0, 160, door));
+            var bus = BusWithPresets();
+            for (int i = 0; i < 40; i++)
+            {
+                map.BeginFrame(i * 0.02, ListenerSetup.NoPositions().At(new Vector3(0, 0, 64), 0), bus);
+            }
+
+            return map.LastRoom!;
+        }
+
+        Assert.Contains("13 ft high", Measure(door: false));
+        Assert.DoesNotContain("sky", Measure(door: true));
+        Assert.Contains("13 ft high", Measure(door: true));
+        Assert.DoesNotContain("400", Measure(door: true)); // the 400 ft a ray goes before giving up
+    }
+
+    [Fact]
+    public void A_drawn_wall_is_solid_at_any_angle_between_its_ends_and_heights()
+    {
+        var map = BspMap.FromBoxes(new[] { new BoxBrush(new(-100, -100), new(100, 100), 16, 0, 128, "brick") });
+
+        var hit = map.Trace(new Vector3(-100, 100, 64), new Vector3(100, -100, 64));
+        Assert.True(hit.DidHit);
+        Assert.Equal("brick", hit.Material);
+        Assert.Equal(8, Math.Abs(hit.EndPos.Y - hit.EndPos.X) / Math.Sqrt(2), 0.1); // stopped at the near face
+        Assert.False(map.Trace(new Vector3(-100, 100, 140), new Vector3(100, -100, 140)).DidHit); // over it
+        Assert.False(map.Trace(new Vector3(120, 200, 64), new Vector3(200, 120, 64)).DidHit); // past its end
+        Assert.False(BspMap.FromBoxes(Array.Empty<BoxBrush>()).Trace(Vector3.Zero, Vector3.UnitX).DidHit);
+    }
+
+    [Fact]
+    public void Redrawing_the_walls_measures_a_new_preset_and_clearing_them_turns_the_automatic_room_off()
+    {
+        // Presets 0–103, all the same room: the detector's result is told apart by its preset id.
+        var library = DspPresetFile.Parse(string.Join("\n", Enumerable.Range(0, 104).Select(i =>
+            $"{{ {i} LINEAR 0.3 0.8 0.0 0.0 80 0.5 {{ RVA 80.0 30.0 2 0.78 1.1 6000 1 0 0 0 0 0 0 0 0 0 }} }}")));
+        var bus = new DspBus(Rate);
+        bus.SetLibrary(library);
+        var mixer = new Mixer(Rate) { Dsp = bus };
+        var engine = new PreviewEngine(mixer, new ClipCache(_ => TestWaves.Pcm16(Rate * 4)), seed: 1);
+        var script = SoundscapeScript.Parse("""
+            "s" { "dsp" "5" "playlooping" { "volume" "1" "wave" "a.wav" } }
+            """);
+        MapAcoustics Walls(int size) => new(TestBsp.Map(TestBsp.Room(new(-size, -size, -64), new(size, size, 96))), "drawn walls");
+        void Play()
+        {
+            var buffer = new float[Mixer.BlockFrames * 2];
+            for (int frames = Rate * 2; frames > 0; frames -= Mixer.BlockFrames)
+            {
+                mixer.Read(buffer, 0, buffer.Length);
+            }
+        }
+
+        engine.SetMap(Walls(100));
+        engine.ForceAutomaticRoom(true);
+        engine.Restart(PreviewProgram.Build(script.Find("s")!, new SoundscapeLibrary(new[] { script })), ListenerSetup.NoPositions());
+        Play();
+        Assert.Equal(1, bus.Cvars.Room); // the soundscape asks for dsp 5
+        Assert.Equal(60, bus.AutomaticPreset);
+        Assert.Equal(60, bus.Automatic.Preset);
+
+        engine.SetMap(Walls(400));
+        Play();
+        Assert.Equal(61, bus.Automatic.Preset); // 60 again would have been ignored by the DSP
+
+        engine.SetMap(null);
+        engine.ForceAutomaticRoom(false);
+        Play();
+        Assert.Equal(0, bus.AutomaticPreset);
+        Assert.Equal(5, bus.Cvars.Room);
     }
 }
 

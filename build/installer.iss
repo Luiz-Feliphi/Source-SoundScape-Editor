@@ -2,7 +2,7 @@
 ; Installs per user (no administrator rights). Registers only its own .ssp (SoundScapeProgress) files; never .txt.
 
 #ifndef AppVersion
-  #define AppVersion "1.1.1"
+  #define AppVersion "1.1.2"
 #endif
 #ifndef PublishDir
   #define PublishDir "..\artifacts\publish-win-x64"

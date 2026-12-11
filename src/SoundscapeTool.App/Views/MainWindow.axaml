@@ -9,7 +9,7 @@
         x:DataType="vm:MainViewModel"
         Title="{Binding WindowTitle}"
         Icon="avares://SoundscapeTool/Assets/SoundScapeEditor-logo.ico"
-        Width="1480" Height="920" MinWidth="980" MinHeight="620"
+        Width="1480" Height="920" MinWidth="1000" MinHeight="620"
         WindowStartupLocation="CenterScreen">
 
   <Window.KeyBindings>
@@ -289,9 +289,13 @@
                 <CheckBox Content="Include copies hidden by search order" IsChecked="{Binding IncludeShadowed}" FontSize="11" />
                 <CheckBox Content="Only loose files (hide VPK/GMA sounds)" IsChecked="{Binding OnlyLooseFiles}" FontSize="11"
                           ToolTip.Tip="Shows only sounds under the game's own sound/ folder on disk, hiding anything packed in a VPK or GMA archive" />
+                <CheckBox x:Name="HideAddonsBox" Content="Hide addon sounds" IsChecked="{Binding HideAddons}" IsVisible="{Binding HasAddons}" FontSize="11"
+                          ToolTip.Tip="Hides the sounds that come from Garry's Mod's addons folder (extracted addons and .gma files)" />
                 <WrapPanel>
                   <Button AutomationProperties.Name="Play" Classes="tool" ToolTip.Tip="Play" Command="{Binding PlayCommand}"><PathIcon Data="{StaticResource IconPlay}" /></Button>
                   <Button AutomationProperties.Name="Stop" Classes="tool" ToolTip.Tip="Stop" Command="{Binding StopPlaybackCommand}"><PathIcon Data="{StaticResource IconStop}" /></Button>
+                  <ToggleButton x:Name="AssetUnderwater" Classes="tool" Content="Underwater" IsChecked="{Binding Underwater}" IsEnabled="{Binding CanSimulateUnderwater}" ToolTip.ShowOnDisabled="True"
+                                ToolTip.Tip="Hear the sounds played from here as underwater: the game's dsp_water preset. The soundscape preview has its own Underwater box. Needs the game's dsp_presets.txt." />
                   <Button Classes="tool" Content="Use" ToolTip.Tip="Use as the wave of the selected rule (or add it to rndwave)" Command="{Binding UseAsWaveCommand}" />
                   <Button Classes="tool" Content="Copy" ToolTip.Tip="Copy the path as written in a soundscape" Command="{Binding CopyPathCommand}" />
                   <Button Classes="tool" Content="Copy full" ToolTip.Tip="Copy the file location" Command="{Binding CopyFullPathCommand}" />
@@ -379,11 +383,11 @@
                           ToolTip.Tip="Effects Studio: reverb, echo, delay, EQ, dynamics, modulation, distortion, restoration and creative effects, with graphs, presets, before/after and chains">
                     <StackPanel Orientation="Horizontal" Spacing="5"><PathIcon Data="{StaticResource IconEffects}" Width="13" Height="13" /><TextBlock Text="Effects Studio" /></StackPanel>
                   </Button>
-                  <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center" Margin="4,0,0,4"
-                              ToolTip.Tip="Peak level near the playhead, read from the sound (not from the output device)">
-                    <TextBlock Text="Level" Classes="muted" FontSize="11" VerticalAlignment="Center" />
-                    <ProgressBar Value="{Binding Level}" Minimum="0" Maximum="1" Width="90" Height="8" VerticalAlignment="Center" />
-                  </StackPanel>
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center" Margin="10,0,0,4" IsVisible="{Binding HasClip}"
+                            ToolTip.Tip="Peak level near the playhead, read from the sound (not from the output device)">
+                  <TextBlock Text="Level" Classes="muted" FontSize="11" VerticalAlignment="Center" />
+                  <ProgressBar Value="{Binding Level}" Minimum="0" Maximum="1" Width="90" Height="8" VerticalAlignment="Center" />
                 </StackPanel>
               </WrapPanel>
 
@@ -410,26 +414,26 @@
                     <RowDefinition Height="190" MinHeight="90" />
                   </Grid.RowDefinitions>
                   <DockPanel Grid.Row="0" MinHeight="160">
-                    <Grid DockPanel.Dock="Top" ColumnDefinitions="Auto,*,Auto" Margin="0,0,0,4">
+                    <Grid DockPanel.Dock="Top" ColumnDefinitions="Auto,Auto,*" Margin="0,0,0,4">
                       <TextBlock Text="{Binding FileName}" FontWeight="SemiBold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" MaxWidth="320" />
                       <TextBlock Grid.Column="1" Text="{Binding Info}" Classes="muted" FontSize="11.5" VerticalAlignment="Center" Margin="10,0,0,0" TextTrimming="CharacterEllipsis" />
-                      <TextBlock Grid.Column="2" Text="Wheel scrolls · Ctrl + wheel zooms · Shift + wheel zooms the amplitude · middle button pans" Classes="muted" FontSize="11" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip.Tip="Wheel scrolls · Ctrl + wheel zooms · Shift + wheel zooms the amplitude · middle button pans" />
+                      <TextBlock Grid.Column="2" Text="Wheel scrolls · Ctrl + wheel zooms · Shift + wheel zooms the amplitude · middle button pans" Classes="muted" FontSize="11" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="12,0,0,0" TextTrimming="CharacterEllipsis" ToolTip.Tip="Wheel scrolls · Ctrl + wheel zooms · Shift + wheel zooms the amplitude · middle button pans" />
                     </Grid>
                     <!-- selection bar -->
                     <Grid DockPanel.Dock="Bottom" ColumnDefinitions="Auto,*,Auto" Margin="0,6,0,0">
                       <Border Classes="toolgroup">
                         <StackPanel Orientation="Horizontal" Spacing="4" Margin="4,0">
                           <TextBlock Text="Start" Classes="muted" FontSize="11" VerticalAlignment="Center" />
-                          <TextBox Text="{Binding SelectionStartText}" Width="80" FontFamily="Cascadia Mono,Consolas,monospace" AutomationProperties.Name="Selection start in seconds" />
+                          <TextBox Text="{Binding SelectionStartText}" Width="72" FontFamily="Cascadia Mono,Consolas,monospace" AutomationProperties.Name="Selection start in seconds" />
                           <TextBlock Text="End" Classes="muted" FontSize="11" VerticalAlignment="Center" Margin="4,0,0,0" />
-                          <TextBox Text="{Binding SelectionEndText}" Width="80" FontFamily="Cascadia Mono,Consolas,monospace" AutomationProperties.Name="Selection end in seconds" />
+                          <TextBox Text="{Binding SelectionEndText}" Width="72" FontFamily="Cascadia Mono,Consolas,monospace" AutomationProperties.Name="Selection end in seconds" />
                           <TextBlock Text="Length" Classes="muted" FontSize="11" VerticalAlignment="Center" Margin="4,0,0,0" />
-                          <TextBox Text="{Binding SelectionLengthText}" Width="80" FontFamily="Cascadia Mono,Consolas,monospace" AutomationProperties.Name="Selection length in seconds" />
+                          <TextBox Text="{Binding SelectionLengthText}" Width="72" FontFamily="Cascadia Mono,Consolas,monospace" AutomationProperties.Name="Selection length in seconds" />
                           <TextBlock Text="s" Classes="muted" FontSize="11" VerticalAlignment="Center" />
                         </StackPanel>
                       </Border>
                       <StackPanel Grid.Column="1" Margin="10,0" VerticalAlignment="Center">
-                        <TextBlock Text="{Binding TotalText}" FontFamily="Cascadia Mono,Consolas,monospace" FontSize="11.5" />
+                        <TextBlock Text="{Binding TotalText}" FontFamily="Cascadia Mono,Consolas,monospace" FontSize="11.5" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding TotalText}" />
                         <TextBlock Text="{Binding PeakText}" FontSize="11.5" Classes="muted" TextTrimming="CharacterEllipsis" />
                       </StackPanel>
                       <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6">
@@ -579,7 +583,7 @@
 
                   <!-- saving -->
                   <ScrollViewer Grid.Row="3">
-                    <StackPanel Spacing="6">
+                    <StackPanel Margin="0,0,14,0" Spacing="6">
                       <TextBlock Text="SAVE TO" Classes="header" />
                       <Grid ColumnDefinitions="Auto,*,Auto">
                         <TextBlock Text="sound/" VerticalAlignment="Center" Classes="muted" Margin="0,0,4,0" />
@@ -826,6 +830,12 @@
                       <Border Background="{StaticResource PanelRaisedBrush}" CornerRadius="5" BorderBrush="{StaticResource BorderBrushSoft}" BorderThickness="1"
                               Container.Name="RuleCard" Container.Sizing="Width">
                         <Border.Styles>
+                          <!-- Here and not on the panel: a value written there would win over the narrow card's. -->
+                          <Style Selector="StackPanel.ruleControls">
+                            <Setter Property="Grid.Column" Value="3" />
+                            <Setter Property="Margin" Value="6,0,8,0" />
+                            <Setter Property="Orientation" Value="Horizontal" />
+                          </Style>
                           <!-- Too narrow for title and preview controls side by side: the controls go to a second line. -->
                           <ContainerQuery Name="RuleCard" Query="max-width:600">
                             <Style Selector="StackPanel.ruleControls">
@@ -833,6 +843,11 @@
                               <Setter Property="Grid.Column" Value="2" />
                               <Setter Property="Margin" Value="0,0,8,6" />
                               <Setter Property="HorizontalAlignment" Value="Left" />
+                            </Style>
+                          </ContainerQuery>
+                          <ContainerQuery Name="RuleCard" Query="max-width:450">
+                            <Style Selector="StackPanel.ruleControls">
+                              <Setter Property="Orientation" Value="Vertical" />
                             </Style>
                           </ContainerQuery>
                         </Border.Styles>
@@ -851,14 +866,18 @@
                             </StackPanel>
                             <TextBlock Text="{Binding Summary}" Classes="muted" FontSize="11.5" TextTrimming="CharacterEllipsis" />
                           </StackPanel>
-                          <StackPanel Grid.Column="3" Classes="ruleControls" Orientation="Horizontal" Spacing="4" Margin="6,0,8,0" VerticalAlignment="Center">
+                          <StackPanel Classes="ruleControls" Spacing="4" VerticalAlignment="Center">
+                            <StackPanel Orientation="Horizontal" Spacing="4" IsVisible="{Binding IsRandom}">
                             <ComboBox ItemsSource="{Binding Variants}" SelectedIndex="{Binding SelectedVariant}" IsVisible="{Binding IsRandom}" Width="150" FontSize="11.5"
                                       ToolTip.Tip="Preview only: always play one wave of rndwave instead of a random one" />
                             <Button Classes="tool" Content="Fire" FontSize="11" IsVisible="{Binding IsRandom}" ToolTip.Tip="Play the next shot now (preview)"
                                     Command="{ReflectionBinding $parent[Window].DataContext.Preview.TriggerRuleCommand}" CommandParameter="{Binding}" />
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal" Spacing="4">
                             <Slider Value="{Binding Gain}" Minimum="0" Maximum="2" Width="70" ToolTip.Tip="Preview gain (×0–×2)" VerticalAlignment="Center" />
                             <ToggleButton Classes="chip mute" Content="M" IsChecked="{Binding IsMuted}" ToolTip.Tip="Mute in the preview" />
                             <ToggleButton Classes="chip solo" Content="S" IsChecked="{Binding IsSoloed}" ToolTip.Tip="Solo in the preview" />
+                            </StackPanel>
                           </StackPanel>
                         </Grid>
                       </Border>
@@ -885,44 +904,57 @@
         <Border Grid.Row="2" Classes="panel" IsVisible="{Binding ShowBottom}">
           <TabControl SelectedIndex="{Binding BottomTab}" Padding="0">
             <TabItem Header="Audio preview">
-              <DockPanel Margin="8,4,8,8" DataContext="{Binding Preview}" x:DataType="vm:PreviewViewModel">
-                <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,4">
+              <DockPanel SizeChanged="OnPreviewPaneResized" Margin="8,4,8,8" DataContext="{Binding Preview}" x:DataType="vm:PreviewViewModel">
+                <ScrollViewer x:Name="PreviewTools" DockPanel.Dock="Top" Margin="0,0,0,4">
+                <WrapPanel Margin="0,0,14,0">
                   <Button AutomationProperties.Name="Play the selected soundscape" Classes="tool" ToolTip.Tip="Play the selected soundscape (F5)" Command="{Binding PlayCommand}"><PathIcon Data="{StaticResource IconPlay}" Foreground="{StaticResource OkBrush}" /></Button>
                   <Button AutomationProperties.Name="Pause" Classes="tool" ToolTip.Tip="Pause" Command="{Binding PauseCommand}"><PathIcon Data="{StaticResource IconPause}" /></Button>
                   <Button AutomationProperties.Name="Stop" Classes="tool" ToolTip.Tip="Stop (Shift+F5)" Command="{Binding StopCommand}"><PathIcon Data="{StaticResource IconStop}" /></Button>
                   <Button AutomationProperties.Name="Restart from zero" Classes="tool" ToolTip.Tip="Restart from zero (Ctrl+F5)" Command="{Binding RestartCommand}"><PathIcon Data="{StaticResource IconRestart}" /></Button>
                   <TextBlock Text="{Binding Clock}" FontFamily="Cascadia Mono,Consolas,monospace" FontSize="15" VerticalAlignment="Center" Margin="8,0,14,0" Foreground="{StaticResource AccentBrush}" />
-                  <TextBlock Text="Listener" VerticalAlignment="Center" Margin="0,0,6,0" Classes="muted" />
-                  <ComboBox ItemsSource="{Binding Presets}" SelectedItem="{Binding SelectedPreset}" MinWidth="190" VerticalAlignment="Center">
-                    <ComboBox.ItemTemplate>
-                      <DataTemplate x:DataType="vm:ListenerPreset">
-                        <TextBlock Text="{Binding Label}" ToolTip.Tip="{Binding Description}" />
-                      </DataTemplate>
-                    </ComboBox.ItemTemplate>
-                  </ComboBox>
+                  <StackPanel Orientation="Horizontal">
+                    <TextBlock Text="Listener" VerticalAlignment="Center" Margin="0,0,6,0" Classes="muted" />
+                    <ComboBox ItemsSource="{Binding Presets}" SelectedItem="{Binding SelectedPreset}" MinWidth="150" VerticalAlignment="Center">
+                      <ComboBox.ItemTemplate>
+                        <DataTemplate x:DataType="vm:ListenerPreset">
+                          <TextBlock Text="{Binding Label}" ToolTip.Tip="{Binding Description}" />
+                        </DataTemplate>
+                      </ComboBox.ItemTemplate>
+                    </ComboBox>
+                  </StackPanel>
                   <ComboBox ItemsSource="{Binding PositionChoices}" SelectedItem="{Binding OnlyPosition}" IsVisible="{Binding ShowOnlyPosition}" Margin="4,0,0,0" VerticalAlignment="Center" ToolTip.Tip="Position index" />
                   <StackPanel Orientation="Horizontal" IsVisible="{Binding ShowDistance}" Margin="8,0,0,0" VerticalAlignment="Center" ToolTip.Tip="Distance from the listener to each position, in game units">
                     <TextBlock Text="Distance" Classes="muted" VerticalAlignment="Center" Margin="0,0,4,0" />
                     <NumericUpDown Value="{Binding Distance}" Minimum="0" Maximum="20000" Increment="32" FormatString="0" Width="120" />
                     <TextBlock Text="{Binding DistanceInfo}" Classes="muted" FontSize="11" VerticalAlignment="Center" Margin="6,0,0,0" ToolTip.Tip="Game units are inches. A sound's level drops with distance according to its soundlevel; sounds without a soundlevel (and ambient ones) do not lose level." />
                   </StackPanel>
-                  <TextBlock Text="Volume" Classes="muted" VerticalAlignment="Center" Margin="14,0,4,0" />
-                  <Slider Value="{Binding MasterVolume}" Minimum="0" Maximum="1" Width="90" VerticalAlignment="Center" ToolTip.Tip="Master volume of the preview" />
-                  <TextBlock Text="Pitch" Classes="muted" VerticalAlignment="Center" Margin="10,0,4,0" />
-                  <Slider Value="{Binding PitchScale}" Minimum="0.5" Maximum="2" Width="80" VerticalAlignment="Center" ToolTip.Tip="Preview-only pitch scale on top of the engine's pitch" />
+                  <StackPanel Orientation="Horizontal">
+                    <TextBlock Text="Volume" Classes="muted" VerticalAlignment="Center" Margin="14,0,4,0" />
+                    <Slider Value="{Binding MasterVolume}" Minimum="0" Maximum="1" Width="90" VerticalAlignment="Center" ToolTip.Tip="Master volume of the preview" />
+                  </StackPanel>
+                  <StackPanel Orientation="Horizontal">
+                    <TextBlock Text="Pitch" Classes="muted" VerticalAlignment="Center" Margin="10,0,4,0" />
+                    <Slider Value="{Binding PitchScale}" Minimum="0.5" Maximum="2" Width="80" VerticalAlignment="Center" ToolTip.Tip="Preview-only pitch scale on top of the engine's pitch" />
+                  </StackPanel>
+                  <StackPanel Orientation="Horizontal">
                   <Button Classes="tool" Content="▶ In game" Command="{Binding PlayInGameCommand}" Margin="10,0,0,0" AutomationProperties.Name="Play in game"
                           ToolTip.Tip="Native engine preview: sends 'sv_cheats 1; cl_soundscape_flush; playsoundscape' to a running Source game (like Hammer does). The game plays the saved script itself, on a local map. Not the local simulation." />
                   <Button Classes="tool" Content="■" Command="{Binding StopInGameCommand}" Margin="2,0,0,0" AutomationProperties.Name="Stop in game"
                           ToolTip.Tip="Sends 'stopsoundscape' to the running game" />
-                  <CheckBox Content="Underwater" IsChecked="{Binding Underwater}" Margin="10,0,0,0"
-                            ToolTip.Tip="Listener underwater: the dsp_water preset runs over the whole mix before dsp_player, as in MIX_PaintChannels. With a map loaded this follows the listener: it turns on when X/Y/Z is inside the map's water, as AudioStateIsUnderwater does in the game." />
-                  <NumericUpDown Value="{Binding WaterPreset}" Minimum="0" Maximum="200" Increment="1" FormatString="0" Width="44" ShowButtonSpinner="False" Margin="2,0,0,0" Height="28" MinHeight="0" Padding="6,0" VerticalAlignment="Center" VerticalContentAlignment="Center"
-                                 AutomationProperties.Name="dsp_water" c:NewBadge.Feature="1.1.0/underwater"
-                                 ToolTip.Tip="The game's dsp_water console variable: the dsp_presets.txt preset heard underwater (default 14, Water 1)." />
-                  <TextBlock Text="dsp_facingaway" Classes="muted" VerticalAlignment="Center" Margin="10,0,4,0" />
-                  <NumericUpDown Value="{Binding FacingAway}" Minimum="0" Maximum="200" Increment="1" FormatString="0" Width="52" ShowButtonSpinner="False" Height="28" MinHeight="0" Padding="6,0" VerticalAlignment="Center" VerticalContentAlignment="Center" AutomationProperties.Name="dsp_facingaway"
-                                 c:NewBadge.Feature="1.0.7/facing-away"
-                                 ToolTip.Tip="The game's dsp_facingaway console variable (default 0 = off). When set, directional sounds (wave prefixed with &lt;) facing away from the listener go through that dsp_presets.txt preset. Soundscape sounds come from the world, whose forward is +X. Stereo &lt; waves always crossfade left (front) and right (rear) by facing, as in the engine." />
+                  </StackPanel>
+                  <StackPanel Orientation="Horizontal">
+                    <CheckBox Content="Underwater" IsChecked="{Binding Underwater}" Margin="10,0,0,0"
+                              ToolTip.Tip="Listener underwater: the dsp_water preset runs over the whole mix before dsp_player, as in MIX_PaintChannels. With a map loaded this follows the listener: it turns on when X/Y/Z is inside the map's water, as AudioStateIsUnderwater does in the game." />
+                    <NumericUpDown Value="{Binding WaterPreset}" Minimum="0" Maximum="200" Increment="1" FormatString="0" Width="44" ShowButtonSpinner="False" Margin="2,0,0,0" Padding="6,0" VerticalAlignment="Center" VerticalContentAlignment="Center"
+                                   AutomationProperties.Name="dsp_water" c:NewBadge.Feature="1.1.0/underwater"
+                                   ToolTip.Tip="The game's dsp_water console variable: the dsp_presets.txt preset heard underwater (default 14, Water 1)." />
+                  </StackPanel>
+                  <StackPanel Orientation="Horizontal">
+                    <TextBlock Text="dsp_facingaway" Classes="muted" VerticalAlignment="Center" Margin="10,0,4,0" />
+                    <NumericUpDown Value="{Binding FacingAway}" Minimum="0" Maximum="200" Increment="1" FormatString="0" Width="52" ShowButtonSpinner="False" Padding="6,0" VerticalAlignment="Center" VerticalContentAlignment="Center" AutomationProperties.Name="dsp_facingaway"
+                                   c:NewBadge.Feature="1.0.7/facing-away"
+                                   ToolTip.Tip="The game's dsp_facingaway console variable (default 0 = off). When set, directional sounds (wave prefixed with &lt;) facing away from the listener go through that dsp_presets.txt preset. Soundscape sounds come from the world, whose forward is +X. Stereo &lt; waves always crossfade left (front) and right (rear) by facing, as in the engine." />
+                  </StackPanel>
                   <Button Classes="tool" Content="Map…" Command="{Binding LoadMapCommand}" Margin="10,0,0,0" AutomationProperties.Name="Load map" c:NewBadge.Feature="1.0.7/map-acoustics"
                           ToolTip.Tip="Load the map (.bsp) the listener stands in. Its brushes are traced as the engine does: occlusion of positioned sounds (−2.7 dB per hidden point), dsp_spatial wall delays and the dsp 1 automatic room. The listener moves to info_player_start; change X/Y/Z to walk it." />
                   <TextBlock Text="{Binding MapName}" IsVisible="{Binding HasMap}" Classes="muted" VerticalAlignment="Center" Margin="4,0,0,0" />
@@ -937,31 +969,34 @@
                           ToolTip.Tip="Spatial Preview: a top-down map to walk the listener around the soundscape's positions, with the engine's distance rings">
                     <StackPanel Orientation="Horizontal" Spacing="4"><PathIcon Data="{StaticResource IconSpatial}" Width="13" Height="13" /><TextBlock Text="Spatial map" /></StackPanel>
                   </Button>
-                  <TextBlock Text="Engine" VerticalAlignment="Center" Margin="14,0,6,0" Classes="muted" />
-                  <ComboBox ItemsSource="{Binding Profiles}" SelectedItem="{Binding SelectedProfile}" MinWidth="170" VerticalAlignment="Center"
-                            ToolTip.Tip="Which engine branch to follow: the keys it reads, how its loops fade, and what the checks report.">
-                    <ComboBox.ItemTemplate>
-                      <DataTemplate x:DataType="vm:ProfileChoice">
-                        <TextBlock Text="{Binding Label}" ToolTip.Tip="{Binding Description}" />
-                      </DataTemplate>
-                    </ComboBox.ItemTemplate>
-                  </ComboBox>
-                  <TextBlock Text="{Binding ProfileInfo}" Classes="muted" FontSize="11" VerticalAlignment="Center" Margin="6,0,0,0"
-                             ToolTip.Tip="Verified: the key lists and fade were read from that game's client.dll. Not verified" />
+                  <StackPanel Orientation="Horizontal">
+                    <TextBlock Text="Engine" VerticalAlignment="Center" Margin="14,0,6,0" Classes="muted" />
+                    <ComboBox ItemsSource="{Binding Profiles}" SelectedItem="{Binding SelectedProfile}" MinWidth="170" VerticalAlignment="Center"
+                              ToolTip.Tip="Which engine branch to follow: the keys it reads, how its loops fade, and what the checks report.">
+                      <ComboBox.ItemTemplate>
+                        <DataTemplate x:DataType="vm:ProfileChoice">
+                          <TextBlock Text="{Binding Label}" ToolTip.Tip="{Binding Description}" />
+                        </DataTemplate>
+                      </ComboBox.ItemTemplate>
+                    </ComboBox>
+                  </StackPanel>
+                  <TextBlock Text="{Binding ProfileInfo}" Classes="muted" FontSize="11" VerticalAlignment="Center" Margin="6,0,0,0" MaxWidth="120" TextTrimming="CharacterEllipsis"
+                             ToolTip.Tip="{Binding ProfileInfo}" />
                   <StackPanel Orientation="Horizontal" IsVisible="{Binding ShowListenerOrigin}" Margin="10,0,0,0" VerticalAlignment="Center"
                               ToolTip.Tip="Where the listener stands in the map and which way it faces (yaw, degrees). Used for sounds given as a map point (origin, ambientoriginoverride).">
                     <TextBlock Text="Listener at" Classes="muted" VerticalAlignment="Center" Margin="0,0,8,0" />
                     <TextBlock Text="X" Classes="muted" VerticalAlignment="Center" Margin="0,0,4,0" />
-                    <NumericUpDown Value="{Binding ListenerX}" Increment="64" FormatString="0" Width="72" ShowButtonSpinner="False" ToolTip.Tip="X (mouse wheel: ±64)" />
+                    <NumericUpDown Value="{Binding ListenerX}" Increment="64" FormatString="0" Width="64" ShowButtonSpinner="False" ToolTip.Tip="X (mouse wheel: ±64)" />
                     <TextBlock Text="Y" Classes="muted" VerticalAlignment="Center" Margin="10,0,4,0" />
-                    <NumericUpDown Value="{Binding ListenerY}" Increment="64" FormatString="0" Width="72" ShowButtonSpinner="False" ToolTip.Tip="Y (mouse wheel: ±64)" />
+                    <NumericUpDown Value="{Binding ListenerY}" Increment="64" FormatString="0" Width="64" ShowButtonSpinner="False" ToolTip.Tip="Y (mouse wheel: ±64)" />
                     <TextBlock Text="Z" Classes="muted" VerticalAlignment="Center" Margin="10,0,4,0" />
-                    <NumericUpDown Value="{Binding ListenerZ}" Increment="64" FormatString="0" Width="72" ShowButtonSpinner="False" ToolTip.Tip="Z (mouse wheel: ±64)" />
+                    <NumericUpDown Value="{Binding ListenerZ}" Increment="64" FormatString="0" Width="64" ShowButtonSpinner="False" ToolTip.Tip="Z (mouse wheel: ±64)" />
                     <TextBlock Text="Yaw" Classes="muted" VerticalAlignment="Center" Margin="14,0,4,0" />
                     <NumericUpDown Value="{Binding ListenerYaw}" Minimum="-180" Maximum="180" Increment="15" FormatString="0" Width="60" ShowButtonSpinner="False" ToolTip.Tip="Yaw in degrees: 0 faces +X, 90 faces +Y (mouse wheel: ±15)" />
                     <TextBlock Text="°" Classes="muted" VerticalAlignment="Center" Margin="3,0,0,0" />
                   </StackPanel>
                 </WrapPanel>
+                </ScrollViewer>
                 <Border DockPanel.Dock="Top" Background="#1E2A33" CornerRadius="4" Padding="8,4" Margin="0,0,0,6" ToolTip.Tip="{Binding Mode}">
                   <Grid ColumnDefinitions="Auto,*">
                     <TextBlock Text="LOCAL SIMULATION" FontSize="10.5" FontWeight="Bold" Foreground="{StaticResource InfoBrush}" VerticalAlignment="Center" Margin="0,0,8,0" />
@@ -975,7 +1010,7 @@
                     <TextBlock Grid.Column="1" Text="{Binding GameState}" FontSize="11.5" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
                   </Grid>
                 </Border>
-                <Grid ColumnDefinitions="*,6,380">
+                <Grid ColumnDefinitions="5*,6,4*">
                   <ScrollViewer VerticalScrollBarVisibility="Auto">
                     <c:TimelineControl Model="{Binding Timeline}" />
                   </ScrollViewer>
@@ -1182,12 +1217,12 @@
                                 <Grid ColumnDefinitions="38,*,64" ColumnSpacing="6">
                                   <TextBlock Text="{Binding MinLabel}" Classes="muted" FontSize="11" VerticalAlignment="Center" />
                                   <Slider Grid.Column="1" Value="{Binding Min}" Minimum="{Binding Lower}" Maximum="{Binding Upper}" SmallChange="{Binding Step}" />
-                                  <NumericUpDown Grid.Column="2" Value="{Binding Min}" Minimum="{Binding Lower}" Maximum="{Binding Upper}" Increment="{Binding Step}" FormatString="0.###" ShowButtonSpinner="False" FontSize="12" MinHeight="0" Height="28" Padding="6,0" VerticalContentAlignment="Center" VerticalAlignment="Center" HorizontalContentAlignment="Center" />
+                                  <NumericUpDown Grid.Column="2" Value="{Binding Min}" Minimum="{Binding Lower}" Maximum="{Binding Upper}" Increment="{Binding Step}" FormatString="0.###" ShowButtonSpinner="False" FontSize="12" Padding="6,0" VerticalContentAlignment="Center" VerticalAlignment="Center" HorizontalContentAlignment="Center" />
                                 </Grid>
                                 <Grid ColumnDefinitions="38,*,64" ColumnSpacing="6" IsVisible="{Binding ShowMax}">
                                   <TextBlock Text="max" Classes="muted" FontSize="11" VerticalAlignment="Center" />
                                   <Slider Grid.Column="1" Value="{Binding Max}" Minimum="{Binding Lower}" Maximum="{Binding Upper}" SmallChange="{Binding Step}" />
-                                  <NumericUpDown Grid.Column="2" Value="{Binding Max}" Minimum="{Binding Lower}" Maximum="{Binding Upper}" Increment="{Binding Step}" FormatString="0.###" ShowButtonSpinner="False" FontSize="12" MinHeight="0" Height="28" Padding="6,0" VerticalContentAlignment="Center" VerticalAlignment="Center" HorizontalContentAlignment="Center" />
+                                  <NumericUpDown Grid.Column="2" Value="{Binding Max}" Minimum="{Binding Lower}" Maximum="{Binding Upper}" Increment="{Binding Step}" FormatString="0.###" ShowButtonSpinner="False" FontSize="12" Padding="6,0" VerticalContentAlignment="Center" VerticalAlignment="Center" HorizontalContentAlignment="Center" />
                                 </Grid>
                                 <CheckBox IsChecked="{Binding IsRangeMode}" Content="Random range (min to max)" FontSize="11.5" ToolTip.Tip="The engine draws a value between min and max" />
                               </StackPanel>
