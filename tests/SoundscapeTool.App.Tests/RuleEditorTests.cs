@@ -207,7 +207,14 @@ public sealed class RuleEditorTests
 
         list.SelectedItem = vm.Rules[0];
         list.Selection.Select(1); // what Ctrl+click does
+        for (int i = 0; i < 10; i++) // the game finishes loading and the rule list is rebuilt
+        {
+            await Task.Delay(30);
+            Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+        }
+
         Assert.Equal(2, vm.SelectedRules.Count);
+        Assert.All(list.GetVisualDescendants().OfType<ListBoxItem>().Take(2), item => Assert.True(item.IsSelected));
         Assert.Same(vm.Rules[0], vm.SelectedRule); // the editor keeps showing the first
         Assert.True(vm.CompareSelectedCommand.CanExecute(null));
 

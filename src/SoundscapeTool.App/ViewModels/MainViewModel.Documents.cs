@@ -175,6 +175,7 @@ public sealed partial class MainViewModel
 
     private void RebuildRules(int? selectIndex)
     {
+        var picked = SelectedRules.OfType<RuleViewModel>().Select(r => r.Rule.Node).ToList();
         Rules.Clear();
         if (SelectedSoundscape is { } s)
         {
@@ -195,6 +196,18 @@ public sealed partial class MainViewModel
         else
         {
             SelectedRule = target;
+        }
+
+        // Clearing the list left only one rule selected: pick the others again (Ctrl+click), in their order.
+        if (picked.Count > 1 && target is not null)
+        {
+            foreach (var node in picked)
+            {
+                if (Rules.FirstOrDefault(r => ReferenceEquals(r.Rule.Node, node)) is { } rule && !SelectedRules.Contains(rule))
+                {
+                    SelectedRules.Add(rule);
+                }
+            }
         }
     }
 
