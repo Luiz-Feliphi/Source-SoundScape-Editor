@@ -201,23 +201,26 @@ public sealed class RuleEditorTests
     {
         var (window, vm, dialogs) = Open();
         var list = window.GetVisualDescendants().OfType<ListBox>().Single(l => l.Classes.Contains("rules"));
-        Assert.False(vm.CompareWithCopiedCommand.CanExecute(null));
+        vm.SelectedRule = vm.Rules[0];
+        await vm.CopyRuleCommand.ExecuteAsync(null); // a copied rule does not wake the button up
+        Assert.False(vm.CompareSelectedCommand.CanExecute(null));
 
         list.SelectedItem = vm.Rules[0];
         list.Selection.Select(1); // what Ctrl+click does
         Assert.Equal(2, vm.SelectedRules.Count);
         Assert.Same(vm.Rules[0], vm.SelectedRule); // the editor keeps showing the first
-        Assert.True(vm.CompareWithCopiedCommand.CanExecute(null));
+        Assert.True(vm.CompareSelectedCommand.CanExecute(null));
 
         dialogs.AskAnswer = true;
-        await vm.CompareWithCopiedCommand.ExecuteAsync(null);
+        await vm.CompareSelectedCommand.ExecuteAsync(null);
         Assert.Contains("type: playlooping ≠ playrandom", dialogs.LastMessage);
         Assert.Contains("picked first", dialogs.LastMessage);
         Assert.Equal("90", ((RandomRule)vm.Rules[1].Rule).Pitch);
 
         list.SelectedItem = vm.Rules[1]; // a plain click leaves one
         Assert.Single(vm.SelectedRules);
-        Assert.False(vm.CompareWithCopiedCommand.CanExecute(null));
+        Assert.False(vm.CompareSelectedCommand.CanExecute(null));
+        Assert.True(vm.CompareWithCopiedCommand.CanExecute(null)); // the Edit menu's way still works
         window.Close();
     }
 

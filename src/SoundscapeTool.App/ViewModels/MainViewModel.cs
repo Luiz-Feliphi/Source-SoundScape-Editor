@@ -149,7 +149,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     public MainViewModel(IDialogs dialogs)
     {
         Dialogs = dialogs;
-        SelectedRules.CollectionChanged += (_, _) => CompareWithCopiedCommand.NotifyCanExecuteChanged();
+        SelectedRules.CollectionChanged += (_, _) => CompareSelectedCommand.NotifyCanExecuteChanged();
         Settings = AppSettings.Load();
         Game = new GameService();
         Audio = new AudioService(path => Game.ReadFile(path));

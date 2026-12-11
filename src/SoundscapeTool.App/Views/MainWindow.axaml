@@ -130,7 +130,7 @@
           <MenuItem Header="Copy rule" Command="{Binding CopyRuleCommand}" />
           <MenuItem Header="Paste rule" Command="{Binding PasteRuleCommand}" />
           <MenuItem Header="Paste properties into rule" Command="{Binding PastePropertiesCommand}" />
-          <MenuItem Header="Compare rules" Command="{Binding CompareWithCopiedCommand}" />
+          <MenuItem Header="Compare copied rule with selected" Command="{Binding CompareWithCopiedCommand}" />
           <MenuItem Header="Save rule as preset…" Command="{Binding SaveRuleAsPresetCommand}" />
           <Separator />
           <MenuItem Header="Open snippets folder…" Command="{Binding OpenSnippetsFolderCommand}" />
@@ -766,7 +766,7 @@
                   <Border Width="1" Background="{StaticResource BorderBrushSoft}" Margin="6,4" />
                   <Button Classes="tool" ToolTip.Tip="Copy rule (all of it, also as text)" AutomationProperties.Name="Copy rule" Command="{Binding CopyRuleCommand}"><PathIcon Data="{StaticResource IconCopy}" Foreground="{StaticResource AccentBrush}" /></Button>
                   <Button Classes="tool" ToolTip.Tip="Paste the copied rule after the selected one" AutomationProperties.Name="Paste rule" Command="{Binding PasteRuleCommand}"><PathIcon Data="{StaticResource IconPaste}" /></Button>
-                  <Button Classes="tool" Content="Compare" ToolTip.Tip="Compare two rules: click one, Ctrl+click another, press Compare. Lists what differs and can copy the first one's values into the second. (Or copy a rule, select another, even in another soundscape, and press Compare.)" Command="{Binding CompareWithCopiedCommand}" />
+                  <Button Classes="tool" Content="Compare" ToolTip.Tip="Compare two rules: click one, Ctrl+click another, press Compare. Lists what differs and can copy the first one's values into the second. To compare with a rule of another soundscape: copy it, select a rule, Edit › Compare copied rule with selected." ToolTip.ShowOnDisabled="True" Command="{Binding CompareSelectedCommand}" />
                   <Button Classes="tool" Content="Save as preset…" ToolTip.Tip="Keep the selected rule as a preset in the Add rule menu" Command="{Binding SaveRuleAsPresetCommand}" />
                   <Border Width="1" Background="{StaticResource BorderBrushSoft}" Margin="6,4" />
                   <Button Classes="tool" Content="Soundscape settings" ToolTip.Tip="DSP, sound mixer and name" Command="{Binding ShowSoundscapeSettingsCommand}" />

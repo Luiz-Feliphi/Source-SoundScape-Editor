@@ -158,32 +158,27 @@ public sealed partial class MainViewModel
     /// <summary>The rules selected in the list, in the order they were picked (Ctrl+click adds one).</summary>
     public ObservableCollection<object> SelectedRules { get; } = new();
 
-    private bool CanCompare() => SelectedRules.Count == 2 || (_copiedRule is not null && SelectedRule is not null);
+    private bool CanCompareSelected() => SelectedRules.Count == 2;
 
-    /// <summary>
-    /// Compares two rules selected together (the first picked with the second), else the copied rule with the selected one,
-    /// and offers to copy the compatible values into the second.
-    /// </summary>
+    /// <summary>Compares the two rules selected together, the first picked with the second.</summary>
+    [RelayCommand(CanExecute = nameof(CanCompareSelected))]
+    private Task CompareSelected() =>
+        SelectedRules is [RuleViewModel first, RuleViewModel second]
+            ? Compare(first.Rule, second, "First: the rule picked first. Second: the rule picked second.")
+            : Task.CompletedTask;
+
+    private bool CanCompare() => _copiedRule is not null && SelectedRule is not null;
+
+    /// <summary>Compares the copied rule (it may come from another soundscape) with the selected one.</summary>
     [RelayCommand(CanExecute = nameof(CanCompare))]
-    private async Task CompareWithCopied()
+    private Task CompareWithCopied() =>
+        SelectedRule is { } target && _copiedRule is not null && SoundscapeRule.TryCreate(_copiedRule) is { } source
+            ? Compare(source, target, "First: the copied rule. Second: the selected rule.")
+            : Task.CompletedTask;
+
+    /// <summary>Lists what differs between two rules and offers to copy the compatible values into the second.</summary>
+    private async Task Compare(SoundscapeRule source, RuleViewModel target, string which)
     {
-        SoundscapeRule? source;
-        RuleViewModel? target;
-        if (SelectedRules is [RuleViewModel first, RuleViewModel second])
-        {
-            (source, target) = (first.Rule, second);
-        }
-        else
-        {
-            target = SelectedRule;
-            source = _copiedRule is null ? null : SoundscapeRule.TryCreate(_copiedRule);
-        }
-
-        if (target is null || source is null)
-        {
-            return;
-        }
-
         var lines = RuleTools.Compare(source, target.Rule);
         if (lines.Count == 0)
         {
@@ -192,8 +187,7 @@ public sealed partial class MainViewModel
         }
 
         var properties = RuleTools.Copy(source).Where(p => target.Rule.Get(p.Key) != p.Value).ToList();
-        string message = (SelectedRules.Count == 2 ? "First: the rule picked first. Second: the rule picked second." : "First: the copied rule. Second: the selected rule.")
-            + "\n\n" + string.Join("\n", lines);
+        string message = which + "\n\n" + string.Join("\n", lines);
         if (properties.Count == 0)
         {
             await Dialogs.ShowMessageAsync("Compare rules", message);
