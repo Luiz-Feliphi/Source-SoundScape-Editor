@@ -1,3 +1,4 @@
+using Avalonia.VisualTree;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
@@ -60,6 +61,52 @@ public sealed class AudioEditorTests
     }
 
     [AvaloniaFact]
+    public void The_underwater_ambience_comes_from_the_game_sound_scripts()
+    {
+        var (window, vm, _, mod) = Open();
+        Directory.CreateDirectory(Path.Combine(mod, "scripts"));
+        File.WriteAllText(Path.Combine(mod, "scripts", "game_sounds_manifest.txt"),
+            "\"game_sounds_manifest\"\n{\n\t\"precache_file\" \"scripts/game_sounds_world.txt\"\n\t\"precache_file\" \"scripts/game_sounds_player.txt\"\n}\n");
+        File.WriteAllText(Path.Combine(mod, "scripts", "game_sounds_world.txt"), "\"World.Thing\" { \"wave\" \"a.wav\" }\n");
+        File.WriteAllText(Path.Combine(mod, "scripts", "game_sounds_player.txt"),
+            "\"Player.AmbientUnderWater\"\n{\n\t\"channel\" \"CHAN_STATIC\"\n\t\"volume\" \"0.22\"\n\t\"wave\" \"ambient/water/underwater.wav\"\n}\n");
+
+        var sound = vm.Game.ReadGameSound("Player.AmbientUnderWater");
+        Assert.NotNull(sound);
+        Assert.Equal("ambient/water/underwater.wav", sound!.Wave);
+        Assert.Equal(0.22f, sound.Volume, 3);
+        Assert.Null(vm.Game.ReadGameSound("Player.Nothing"));
+
+        // rndwave and a volume range: the first wave, the middle of the range.
+        var nested = Services.GameSound.From(SoundscapeTool.KeyValues.KvDocument.Parse(
+            "\"X\" { \"volume\" \"0.2,0.4\" \"rndwave\" { \"wave\" \"b.wav\" \"wave\" \"c.wav\" } }").Entries[0]);
+        Assert.Equal("b.wav", nested!.Wave);
+        Assert.Equal(0.3f, nested.Volume, 3);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void A_long_name_prefix_does_not_stretch_the_audio_editor_side_panel()
+    {
+        var (window, vm, _, _) = Open(withGame: false);
+        window.Width = 1480;
+        var tabs = window.FindControl<TabControl>("LeftTabs")!;
+        tabs.SelectedIndex = 2;
+        vm.AudioEditor.LoadClip(Recording(), "long.wav");
+        vm.AudioEditor.BaseName = string.Concat(Enumerable.Repeat("hehehe_aaaaugh_pizza_laugh_", 12));
+        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+        window.UpdateLayout();
+
+        // The waveform keeps most of the width; the sounds/save panel stays at its own width (340 by default).
+        var wave = window.FindControl<Control>("Waveform")!;
+        var inner = wave.GetVisualAncestors().OfType<Grid>().First(g => g.ColumnDefinitions.Count == 3 && g.ColumnDefinitions[2].MinWidth == 260);
+        Assert.True(inner.ColumnDefinitions[2].ActualWidth <= 341, $"side panel {inner.ColumnDefinitions[2].ActualWidth}");
+        Assert.True(inner.ColumnDefinitions[0].ActualWidth > 600, $"waveform {inner.ColumnDefinitions[0].ActualWidth}");
+        Assert.True(inner.Bounds.Width <= window.Bounds.Width, $"editor {inner.Bounds.Width} wider than the window {window.Bounds.Width}");
+        window.Close();
+    }
+
+    [AvaloniaFact]
     public void The_audio_editor_tab_sits_after_assets_and_takes_over_the_window()
     {
         var (window, vm, _, _) = Open(withGame: false);
@@ -79,6 +126,10 @@ public sealed class AudioEditorTests
         Assert.Equal(0, grid.ColumnDefinitions[2].Width.Value);
         Assert.Equal(0, grid.ColumnDefinitions[3].Width.Value);
         Assert.Equal(0, grid.ColumnDefinitions[4].Width.Value);
+        // What is drawn, not only what is declared: a minimum width used to keep the editor squeezed beside the audio editor.
+        window.UpdateLayout();
+        Assert.Equal(0, grid.ColumnDefinitions[2].ActualWidth);
+        Assert.Equal(0, grid.ColumnDefinitions[4].ActualWidth);
 
         tabs.SelectedIndex = 0;
         Avalonia.Threading.Dispatcher.UIThread.RunJobs();

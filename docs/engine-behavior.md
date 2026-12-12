@@ -68,11 +68,23 @@ ignora a entrada e emite a onda unipolar, que é o zumbido dos presets "shock mu
 valor aleatório menor e desliza por crossfade (só nos tipos PLAIN e DLINEAR; os demais tocam sem o deslize). Rampas e constante de tempo do envelope
 seguem a taxa do dispositivo. Divergência da engine: após o fim de um LFO one-shot a engine lê além da tabela; aqui mantém-se o último valor.
 
-**Ainda não portado** (passam o sinal sem alteração e a UI lista): **PTC, CRS, ENV** —
-modulação do RVA (`fmoddly`) e do AMP; presets de duração limitada (`duration > 0`); `dsp_water`, `dsp_facingaway`, `dsp_speaker`, `dsp_spatial`; configurações
-de saída surround; bypass `#` (CHAR_DRYMIX); **grupos do `soundmixer`** (só o valor de `snd_soundmixer` é rastreado).
+**PTC, CRS, ENV e modulações [C: testes `DspTests`]** — **PTC** (fatias de `timeslice` ms alongadas/encurtadas por repetição ou corte com crossfade linear e
+relidas a `pitch`×; uma fatia de latência), **CRS** (LFO varre a derivação de um atraso linear de até 100 ms × profundidade, glide de 5 ms, `mix`),
+**ENV** (ADSR one-shot; rampas de no máximo 1 passo de 1/16384 por amostra que terminam no tempo, mesmo sem chegar ao alvo — um ataque de 10 ms
+chega a ~0,027; sustain plano termina na primeira amostra; depois do release, silêncio), `fmoddly` do RVA (cada atraso vira MDY: profundidade
+`moddly` ms, troca a cada `modrate` passagens, glide ≤ 20 ms) e automodulação do AMP (a cada 1/rate s, glide até ganho×(1−depth) ou ganho,
+aleatório ou alternado). **`dsp_water`**: opção "Underwater" do preview; o preset (14) roda sobre a mixagem inteira antes do `dsp_player`.
+**Com mapa (.bsp) carregado em "Map…":** oclusão, atrasos do `dsp_spatial` e sala automática do `dsp 1`. **`dsp_facingaway`**: caixa no preview
+(padrão 0); waves estéreo `<` fazem crossfade frente/trás pelo `dspface` (frente do mundo = +X). **Ainda não portado:** `dsp_speaker`, presets de duração limitada (`duration > 0`), saída surround, bypass `#` (CHAR_DRYMIX).
 
-Não simulado (rotulado na UI): grupos de `soundmixer`, oclusão pela geometria do
+**Soundmixer [C: testes `SoundMixerTests`; não comparado de ouvido com o jogo]** — `SoundMixers.cs` reimplementa os `MXR_*` de
+`snd_dma.cpp`: lê o `scripts/soundmixers.txt` do jogo ativo (`GROUPRULES` com 11 colunas, depois `mixer { grupo volume }`; limites 80/32/31),
+põe cada som em até 8 grupos por substring de diretório/classe, canal e faixa de nível (som ambiente = classe do jogador, `CHAN_STATIC`, nível 0;
+posicionado = `CWorld`), aplica o volume do **primeiro** grupo que o mixer define (`MXR_GetVolFromMixGroup`) e o ducking a 10 Hz
+(ataque 0,5 s, liberação 2,5 s). Nome de mixer desconhecido mantém o anterior, como `MXR_SetCurrentSoundMixer`. A classe do jogador vem
+da pasta do jogo (`tf` → `CTFPlayer`, `garrysmod` → `CGMOD_Player`…). O ducking só vê os sons do soundscape (no jogo, tiros e falas também duckam).
+
+Não simulado (rotulado na UI): oclusão pela geometria do
 mapa, volume do usuário, HRTF/surround. Sons de mesmo nome emitidos do mesmo lugar em `CHAN_STATIC` são canais
 separados no preview; na engine, `S_AlterChannel` afeta só o primeiro encontrado (caso raro, não reproduzido).
 
@@ -85,12 +97,13 @@ separados no preview; na engine, `S_AlterChannel` afeta só o primeiro encontrad
 3. **In game** — gerar o arquivo e o manifesto e usar comandos da engine por console. Comandos verificados no código:
    `soundscape_flush` (recarrega servidor e cliente), `cl_soundscape_flush`, `playsoundscape <nome> [raio]` (força o
    soundscape; posições viram 4 cantos a raio R do jogador), `stopsoundscape`, `cl_soundscape_printdebuginfo`, todos com
-   `FCVAR_CHEAT` (exigem `sv_cheats 1`). O canal de envio de comandos ao jogo (ex.: `-hijack`, RCON) é avaliado na Fase 2,
-   ainda **não** comprovado.
+   `FCVAR_CHEAT` (exigem `sv_cheats 1`). Botão **▶ In game**: envia `sv_cheats 1; cl_soundscape_flush; playsoundscape <nome>` (não `soundscape_flush`: o servidor responde com um `cl_soundscape_flush` num frame seguinte que desfaz o soundscape forçado; verificado no Garry's Mod) por
+   `WM_COPYDATA` à janela `Valve001` (o caminho do Hammer: `sys_mainwind.cpp` → `Cbuf_AddText`; a classe existe nos engine.dll de TF2 e GMod).
+   **Não testado contra um jogo rodando.**
 
 ## 4. Perfis de engine (`EngineProfile`) **[B: client.dll lido; testes em `EngineProfileTests`]**
 
-O código vazado de 2013 não é o que todo jogo roda. As listas de chaves abaixo foram lidas das tabelas de strings
+Nem todo jogo roda a mesma versão da engine. As listas de chaves abaixo foram lidas das tabelas de strings
 que cada `client.dll` compara em `C_SoundscapeSystem` (objdump + pefile, x64). O perfil é escolhido pela pasta do
 jogo ativo (`garrysmod` → Garry's Mod; `portal2`/`csgo`/`left4dead*`/`swarm` → engine source; resto → Source 2013),
 ou à mão no preview ("Engine"). Validador, editor e simulação seguem o mesmo perfil.
@@ -102,8 +115,8 @@ ou à mão no preview ("Engine"). Validador, editor e simulação seguem o mesmo
 | playrandom | + time, rndwave, position random (0x180223c10) | + **origin** (0x1801fc350) |
 | playsoundscape | volume, position, positionoverride, ambientpositionoverride, name, soundlevel (0x1802240d0) | + **ambientoriginoverride** (0x1801fc9f0) |
 
-- **Nenhum dos dois lê `soundmixer` nem `dsp_spatial`.** `soundmixer` só existe no código nillerusr (perfil
-  `engine-source`, **não verificado** em binário: Portal 2/CS:GO não estão instalados).
+- **Os dois leem `Soundmixer`** (correção: a versão anterior dizia o contrário). Varredura de referências LEA no client.dll x64:
+  TF2 0x180224809 e GMod 0x1801fd51a, no mesmo tratador que `dsp_player`/`playlooping`/`dsp_volume`. Nenhum lê `dsp_spatial`.
 - `positionoverride`, `ambientpositionoverride` e `ambientoriginoverride` são chaves de **playsoundscape**, não do
   soundscape.
 - **fadetime (GMod)**: só no soundscape raiz; se `atof > 0`, os loops adicionados *depois* da chave entram com
@@ -121,8 +134,9 @@ ou à mão no preview ("Engine"). Validador, editor e simulação seguem o mesmo
   No random, `ambientoriginoverride` cancela `position random`. A origem ambiente substitui a herdada.
 - No preview, pontos do mapa são colocados relativos a um ouvinte com posição e yaw editáveis ("Listener at").
 
-**Não simulado / não verificado:** a curva de volume por distância de `radius` (GMod força soundlevel 0 e calcula
-um ganho próprio; como ele entra no emit não foi confirmado: o preview avisa e toca com soundlevel 0); comportamento
+**`radius` (GMod) [B: client.dll x64, UpdateLoopingSounds 0x1801fdc90; C: `EngineProfileTests`]:** soundlevel 0 e, a cada frame, o volume vira
+1 dentro do raio, 1/(1 + 0,5·(d − r)/r) fora, e além de 100×r tende a 0,01 a 1/s (d = jogador → loop; loop ambiente: → origem do mapa).
+A chave `volume` é sobrescrita. **Não verificado:** comportamento
 de Portal 2, CS:GO e L4D; preview executado pela engine real (ver modo 3, ainda não comprovado).
 
 ## Audio editor (loop points)

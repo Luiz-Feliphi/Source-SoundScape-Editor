@@ -6,6 +6,12 @@ public interface IDspProcessor
     float Process(float x);
 }
 
+/// <summary>A processor with a modulation entry point (<c>pfnMod</c>), which the engine drives through <c>DSP_ChangePresetValue</c>.</summary>
+public interface IDspModulatable
+{
+    void Modulate(float value);
+}
+
 /// <summary>
 /// Ports of the engine's processors. The engine works on 16-bit integers with 12-bit parameters (<c>PBITS</c>);
 /// parameters are quantised the same way here (so coefficients match) and the signal runs in floating point, with
@@ -214,37 +220,32 @@ internal sealed class Delay : IDspProcessor
     /// <summary>The full delay, which a modulated delay never exceeds (<c>D0</c>).</summary>
     public int MaxDelay => _d0;
 
+    /// <summary>The main tap.</summary>
+    public int MainTapSamples => _t;
+
     /// <summary><c>DLY_ChangeVal</c>: moves the main tap (never beyond the full delay).</summary>
     public void SetTap(int t) => _t = Math.Min(t, _d0);
 
     /// <summary>
-    /// <c>DLY_GetNextXfade</c> for plain and linear delays: reads the old and new tap and blends them by
-    /// <paramref name="blend"/> (0–1). Other types play without the glide.
+    /// <c>DLY_GetNextXfade</c>: the main tap reads the old and new position blended by <paramref name="blend"/> (0–1);
+    /// everything else is the delay's normal step.
     /// </summary>
     public float ProcessCrossfade(float x, int newTap, float blend)
     {
-        if (_type is not (Plain or Linear))
-        {
-            return Process(x);
-        }
-
-        float s = Tap(_t);
-        s += (Tap(Math.Min(newTap, _d0)) - s) * blend;
-        float result;
-        if (_type == Linear)
-        {
-            result = s;
-            _w[_p] = x;
-        }
-        else
-        {
-            float o = x + (_a * s);
-            _w[_p] = o;
-            result = o * _b;
-        }
-
-        Advance();
+        _tNew = Math.Min(newTap, _d0);
+        _blend = blend;
+        float result = Process(x);
+        _tNew = -1;
         return result;
+    }
+
+    private int _tNew = -1;
+    private float _blend;
+
+    private float MainTap()
+    {
+        float s = Tap(_t);
+        return _tNew < 0 ? s : s + ((Tap(_tNew) - s) * _blend);
     }
 
     private float Tap(int t)
@@ -270,7 +271,7 @@ internal sealed class Delay : IDspProcessor
             default:
             case Plain:
             {
-                float s = Tap(_t);
+                float s = MainTap();
                 float o = x + (_a * s);
                 _w[_p] = o;
                 result = o * _b;
@@ -279,7 +280,7 @@ internal sealed class Delay : IDspProcessor
 
             case Allpass:
             {
-                float s = Tap(_t);
+                float s = MainTap();
                 float s0 = x + (_a * s);
                 float o = (-_a * s0) + s;
                 _w[_p] = s0;
@@ -289,7 +290,7 @@ internal sealed class Delay : IDspProcessor
 
             case Lowpass:
             {
-                float s = Tap(_t);
+                float s = MainTap();
                 float o = x + (_filter?.Process(s) ?? 0f);
                 _w[_p] = o;
                 result = o * _b;
@@ -298,14 +299,14 @@ internal sealed class Delay : IDspProcessor
 
             case Linear:
             {
-                result = Tap(_t);
+                result = MainTap();
                 _w[_p] = x;
                 break;
             }
 
             case FLinear:
             {
-                float s = Tap(_t);
+                float s = MainTap();
                 float o = _filter?.Process(s) ?? 0f;
                 _w[_p] = x;
                 result = o * _b;
@@ -314,7 +315,7 @@ internal sealed class Delay : IDspProcessor
 
             case Plain4Tap:
             {
-                float sum = Tap(_t) + Tap(_t1) + Tap(_t2) + Tap(_t3);
+                float sum = MainTap() + Tap(_t1) + Tap(_t2) + Tap(_t3);
                 float s4 = Tap(_t3);
                 _w[_p] = x + (s4 * _a);
                 result = (sum + x) * _b;
@@ -323,7 +324,7 @@ internal sealed class Delay : IDspProcessor
 
             case Lowpass4Tap:
             {
-                float sum = Tap(_t) + Tap(_t1) + Tap(_t2) + Tap(_t3);
+                float sum = MainTap() + Tap(_t1) + Tap(_t2) + Tap(_t3);
                 float s4 = Tap(_t3);
                 _w[_p] = x + (_filter?.Process(s4) ?? 0f);
                 result = (sum + x) * _b;
@@ -398,19 +399,16 @@ internal sealed class Reverb : IDspProcessor
 {
     private const int MinSeparation = 7;
 
-    private readonly Delay[] _delays;
+    private readonly IDspProcessor[] _delays;
     private readonly bool _parallelFilters;
     private readonly FilterSection[]? _outputFilter;
 
-    private Reverb(Delay[] delays, bool parallelFilters, FilterSection[]? outputFilter)
+    private Reverb(IDspProcessor[] delays, bool parallelFilters, FilterSection[]? outputFilter)
     {
         _delays = delays;
         _parallelFilters = parallelFilters;
         _outputFilter = outputFilter;
     }
-
-    /// <summary>True when the preset asks for modulated delays (<c>fmoddly</c>), which are not ported.</summary>
-    public bool ModulationIgnored { get; private init; }
 
     public static Reverb Create(DspProcessorSpec spec, int rate)
     {
@@ -422,6 +420,7 @@ internal sealed class Reverb : IDspProcessor
         double cutoff = Q.Param(spec, 5, 10, 22050);
         bool parallel = Q.Param(spec, 6, 0, 1) != 0;
         double modDelay = Q.Param(spec, 7, 0, 50);
+        double modRate = Q.Param(spec, 8, 0, 10);
         double width = Math.Abs(Q.Param(spec, 9, -1000, 1000));
         double depth = Math.Abs(Q.Param(spec, 10, -1000, 1000));
         double height = Math.Abs(Q.Param(spec, 11, -1000, 1000));
@@ -508,7 +507,20 @@ internal sealed class Reverb : IDspProcessor
             outputFilter = new[] { new FilterSection(lp.A1, lp.B0, lp.B1), new FilterSection(lp.A1, lp.B0, lp.B1) };
         }
 
-        return new Reverb(delays, parallel && lowpass is not null, outputFilter) { ModulationIgnored = modDelay > 0 };
+        IDspProcessor[] lines = delays;
+        if (modDelay > 0)
+        {
+            // fmoddly: every delay becomes a mod delay that jumps within modDelay ms every modRate passes of itself.
+            lines = delays.Select(dly =>
+            {
+                double modTime = dly.Size / (double)rate;
+                double modDepth = Math.Clamp(modDelay * 0.001 / modTime, 0.01, 0.99);
+                modTime *= modRate;
+                return (IDspProcessor)new ModulatedDelay(dly, rate, Math.Min(0.02, modTime / 2), modTime, modDepth, 1.0);
+            }).ToArray();
+        }
+
+        return new Reverb(lines, parallel && lowpass is not null, outputFilter);
     }
 
     private static float NormalizeFeedback(int dmin, float fbmin, int dly) => MathF.Pow(fbmin, dly / (float)dmin);
@@ -603,29 +615,52 @@ internal sealed class Reverb : IDspProcessor
     }
 }
 
-/// <summary><c>AMP</c>: gain with optional clipping distortion (the self-modulation of the engine is not ported).</summary>
+/// <summary>
+/// <c>AMP</c>: gain with optional clipping distortion. With a modulation rate the gain glides, every 1/rate seconds, to a new value
+/// between gain×(1−depth) and gain: random when <c>rand</c> is set. Without it the engine means to alternate between the two, but its
+/// ramp (<c>POS_ONE_GetNext</c>) ends one unit short of the target, <c>gain == G1</c> never holds and the gain drops once and stays there:
+/// underwater (preset 14) is steadily quieter, it does not pulse.
+/// </summary>
 internal sealed class Amplifier : IDspProcessor
 {
-    private readonly float _gain;
     private readonly float _threshold;
     private readonly float _distMix;
     private readonly bool _distort;
+    private readonly int _gainMax;
+    private readonly int _rate;
+    private readonly double _glide;
+    private readonly int _modTime;
+    private readonly int _depth;
+    private readonly bool _random;
+    private readonly Ramp _ramp = new();
+    private readonly Random _rng = new();
+    private int _gain;
+    private int _modCurrent;
+    private bool _changing;
 
-    public Amplifier(DspProcessorSpec spec)
+    public Amplifier(DspProcessorSpec spec, int rate)
     {
-        int gain = (int)(Q.Param(spec, 0, 0, 1000) * Q.PMax);
+        _gain = _gainMax = (int)(Q.Param(spec, 0, 0, 1000) * Q.PMax);
         int threshold = (int)(Q.Param(spec, 1, 0, 1) * 32767.0);
         int distMix = (int)(Q.Param(spec, 2, 0, 1) * Q.PMax);
-        _gain = gain / (float)Q.PMax;
         _threshold = threshold / 32767f;
         _distMix = distMix / (float)Q.PMax;
 
         // AMP_GetNext tests the 16-bit threshold against PMAX (4096): only small thresholds distort.
         _distort = threshold < Q.PMax && distMix != 0;
-        ModulationIgnored = spec.Get(4) > 0;
-    }
 
-    public bool ModulationIgnored { get; }
+        double modRate = Q.Param(spec, 4, 0, 200);
+        if (modRate > 0)
+        {
+            _glide = Q.Param(spec, 6, 0.01, 100) / 1000.0;
+            _modTime = (int)(1.0 / Math.Max(modRate, 0.01) * rate);
+            _depth = (int)(Q.Param(spec, 5, 0, 1) * Q.PMax);
+        }
+
+        _modCurrent = _modTime;
+        _random = Q.Param(spec, 7, 0, 1) > 0;
+        _rate = rate;
+    }
 
     public float Process(float x)
     {
@@ -636,7 +671,32 @@ internal sealed class Amplifier : IDspProcessor
             y = _distMix < 1 ? y + ((clipped - y) * _distMix) : clipped;
         }
 
-        return y * _gain;
+        float output = y * _gain / Q.PMax;
+        if (!_changing && _modTime == 0)
+        {
+            return output;
+        }
+
+        if (_changing)
+        {
+            _gain = _ramp.Next();
+            if (_ramp.HitEnd)
+            {
+                _changing = false;
+            }
+        }
+
+        if (_modTime != 0 && _modCurrent-- == 0)
+        {
+            _modCurrent = _modTime;
+            int g1 = _gainMax - ((_gainMax * _depth) >> 12);
+            int g2 = _gainMax;
+            int target = _random ? _rng.Next(Math.Min(g1, g2), Math.Max(g1, g2) + 1) : (_gain == g1 ? g2 : g1);
+            _changing = true;
+            _ramp.Init(_glide, _rate, _gain, target);
+        }
+
+        return output;
     }
 }
 
@@ -664,28 +724,18 @@ internal static class DspFactory
             case "DLY":
                 return CreateDelay(spec, rate);
             case "RVA":
-            {
-                var reverb = Reverb.Create(spec, rate);
-                if (reverb.ModulationIgnored)
-                {
-                    notes.Add("RVA delay modulation");
-                }
-
-                return reverb;
-            }
-
+                return Reverb.Create(spec, rate);
             case "DFR":
                 return Diffuser.Create(spec, rate);
             case "AMP":
-            {
-                var amp = new Amplifier(spec);
-                if (amp.ModulationIgnored)
-                {
-                    notes.Add("AMP self-modulation");
-                }
-
-                return amp;
-            }
+                return new Amplifier(spec, rate);
+            case "CRS":
+                return new Chorus((int)Q.Param(spec, 0, 0, 8), Q.Param(spec, 1, 0, 1000), Q.Param(spec, 2, 0, 1), Q.Param(spec, 3, 0, 1), rate);
+            case "ENV":
+                return new Envelope(Q.Param(spec, 1, 0, 1), Q.Param(spec, 2, 0, 1), Q.Param(spec, 3, 0, 1), Q.Param(spec, 4, 0, 20000), Q.Param(spec, 5, 0, 20000),
+                    Q.Param(spec, 6, 0, 20000), Q.Param(spec, 7, 0, 20000), Q.Param(spec, 8, 0, 1) > 0, rate);
+            case "PTC":
+                return new PitchShifter(Q.Param(spec, 0, 0.1, 4), Q.Param(spec, 1, 20, 300), Q.Param(spec, 2, 1, 200), rate);
 
             case "LFO":
                 return new Lfo((int)Q.Param(spec, 0, 0, 8), Q.Param(spec, 1, 0, 16000), Q.Param(spec, 2, 0, 1) > 0, Q.Param(spec, 3, 0, 10), rate);

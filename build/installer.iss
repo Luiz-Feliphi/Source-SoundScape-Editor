@@ -1,8 +1,8 @@
 ; Inno Setup 6 script for Soundscape Tool. Built by build/publish.ps1, which passes AppVersion, PublishDir, OutputDir.
-; Installs per user (no administrator rights) and does not take over any file association.
+; Installs per user (no administrator rights). Registers only its own .ssp (SoundScapeProgress) files; never .txt.
 
 #ifndef AppVersion
-  #define AppVersion "1.0.0"
+  #define AppVersion "1.1.3"
 #endif
 #ifndef PublishDir
   #define PublishDir "..\artifacts\publish-win-x64"
@@ -31,6 +31,13 @@ ArchitecturesInstallIn64BitMode=x64compatible
 UninstallDisplayIcon={app}\SoundscapeTool.exe
 SetupIconFile=..\src\SoundscapeTool.App\Assets\SoundScapeEditor-logo.ico
 WizardStyle=modern
+ChangesAssociations=yes
+
+[Registry]
+Root: HKA; Subkey: "Software\Classes\.ssp"; ValueType: string; ValueName: ""; ValueData: "SoundscapeTool.Progress"; Flags: uninsdeletevalue uninsdeletekeyifempty
+Root: HKA; Subkey: "Software\Classes\SoundscapeTool.Progress"; ValueType: string; ValueName: ""; ValueData: "SoundScapeProgress"; Flags: uninsdeletekey
+Root: HKA; Subkey: "Software\Classes\SoundscapeTool.Progress\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: """{app}\SoundscapeTool.exe"",0"
+Root: HKA; Subkey: "Software\Classes\SoundscapeTool.Progress\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\SoundscapeTool.exe"" ""%1"""
 
 [Files]
 Source: "{#PublishDir}\SoundscapeTool.exe"; DestDir: "{app}"; Flags: ignoreversion

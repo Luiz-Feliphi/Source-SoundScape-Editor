@@ -60,6 +60,16 @@ other Source games and mods.
   `playlooping` rule repeats it from the loop start to the end of the file.
 - Name each sound, choose or create its folder inside the game's `sound/` directory, and save 16-bit WAV files
   (optionally mono). Existing files are only replaced after you confirm.
+- Editing: cut, copy, paste, delete, trim, split, duplicate, repeat, join, silence, fades, amplify, normalize, balance,
+  reverse, and a drawn **volume envelope** (envelope tool). *Change speed*, *Change tempo* and *Change pitch* are separate
+  operations. Every edit is undoable.
+- **Effects Studio**: 39 effects (dynamics, echo/delay/reverb with room presets, modulation, filters and EQ, distortion,
+  noise reduction and restoration, creative effects), each with presets, before/after listening, a live preview, a graph
+  measured from the effect's own processing, and **effect chains**. See [docs/audio-editor-2.md](docs/audio-editor-2.md).
+- **Spatial Preview**: a top-down map to walk the listener (W/A/S/D) around the soundscape's eight positions, with the
+  engine's distance rings; the running preview is heard from there.
+- Files can be opened from Explorer with spaces and accents in their names; a second launch passes its files to the
+  open window. Progress files (`.ssp`) also open by drag-and-drop.
 
 ### What the preview is (and is not)
 
@@ -94,15 +104,148 @@ Requires Windows 10 or 11 (x64). The .NET runtime is included.
 | Ctrl+Z / Ctrl+Y | Undo, redo |
 | F5 / Shift+F5 / Ctrl+F5 | Play–pause, stop, restart the preview |
 
+## Release notes
+
+Each version below is separate. The full LTS notes, with compatibility and installation details, are in
+[docs/LTS_RELEASE_NOTES.md](docs/LTS_RELEASE_NOTES.md); the audit is in [docs/LTS_RELEASE_AUDIT.md](docs/LTS_RELEASE_AUDIT.md).
+Status of 1.1.1: **release candidate** for LTS (hands-on and by-ear checks still pending).
+
+### 1.1.3
+
+#### Added
+- **Compare two rules at once.** Click a rule, Ctrl+click another and press Compare: no need to copy one first.
+- **Erase tool in the Spatial map.** With "Erase" on, each click removes the wall under it, or the roof of the room clicked inside.
+
+### 1.1.2
+
+#### Added
+- **Walls in the Spatial map.** Draw walls and roofed rooms, then walk the listener among them: the walls block sounds and stop
+  the listener, and the reverb (the engine's `dsp 1` automatic room) follows the room you are in; outdoors the soundscape's own `dsp` plays. Surface and
+  height can be set, and the walls come back the next time. "Detailed rooms" makes sizes and surfaces easier to hear than in the
+  engine; turn it off for exactly the engine.
+- **Assets tab: Underwater button.** Hear the sounds played from the Assets tab through the game's `dsp_water` preset.
+- **Assets tab: Hide addon sounds** (Garry's Mod only). Leaves out the sounds of the `addons` folder.
+
+#### Fixed
+- Underwater no longer pulses: `dsp_water` 14 drops the volume once and keeps it there (1.1.1 had it alternating).
+- Sounds played from the Assets tab or the Audio editor no longer get the underwater and player effects of the preview.
+- An edit followed at once by Stop no longer starts the preview again.
+- An invalid path in a `gameinfo.txt` is skipped instead of failing the whole game.
+
+### 1.1.1
+
+#### Added
+- **Underwater sounds like the game.** Besides `dsp_water`, the preview now plays the game's `Player.AmbientUnderWater`
+  (read from its sound scripts) while the listener is underwater, as the game client does. The volume pulsing of
+  `dsp_water` 14 is the engine's own (its AMP stage alternates the gain 10 times a second).
+- **Better "Find sounds".** Loudness is measured as 10 ms RMS with hysteresis, so a sound that hovers near the threshold is no
+  longer chopped; cuts follow the attack and the tail and land on zero crossings; "Split sounds that touch" separates sounds
+  with little or no silence between them; "Auto threshold" sets the silence level from the recording's own noise floor.
+
+#### Fixed
+- The Audio editor's right panel no longer stretches across the window.
+- The `dsp_water` and `dsp_facingaway` fields have the compact toolbar height.
+
+### 1.1.0
+
+1.1.0 starts the 1.1 line: it gathers the 1.0.9 features (map-driven listener and underwater, working "▶ In game") with these fixes.
+
+#### Fixed
+- In a narrow editor column, a rule card no longer draws its title under the preview controls: they move to a second line.
+- The "NEW" tags on recent features are fully visible again (they were clipped to a thin red line).
+
+### 1.0.9
+
+#### Added
+- With a map loaded, selecting a soundscape puts the listener at that map's `env_soundscape` for it (where a player
+  stands to hear it in the game). Loading a map with a soundscape selected does the same. If the map has none, the listener stays.
+- Underwater follows the map: with a map loaded, it turns on when the listener is inside the map's water, slime or
+  moveable water (`MASK_WATER`, as the game's `AudioStateIsUnderwater` tests the view point). The `dsp_water` preset is
+  now editable (default 14). Turning Underwater on in a game without `dsp_presets.txt` now says why nothing changes.
+
+#### Fixed
+- **"▶ In game" now really plays the soundscape in the game.** It used to send `soundscape_flush`, whose reload reached
+  the client one frame later and cancelled the soundscape just forced. It now sends `cl_soundscape_flush`. Checked in Garry's Mod.
+- Icon buttons, the soundscape tree and the rule list now have names for screen readers and UI automation.
+- Uninstalling no longer leaves an empty `.ssp` registry key.
+- Panels no longer draw over each other when made small: Properties, Audio preview and the Audio editor keep a minimum size, and the Audio editor scrolls sideways when narrow. Opening the Audio editor now really hides the rules editor.
+
+### 1.0.8 (LTS audit)
+
+#### Platform
+- Runs on **.NET 10 (LTS, supported until November 2028)**. Earlier builds bundled .NET 8, which went out of support on 2026-11-10.
+
+#### Security
+- In-app updates only download from `github.com` over HTTPS. Each download is checked against the SHA-256 digest GitHub
+  publishes for it, and a file that does not match is never installed.
+- An update that fails part-way now restores the previous version instead of leaving a mix of files.
+
+#### Fixed
+- Opening a damaged MP3 in the Audio editor closed the application. It is now reported as "not a playable MP3 file".
+- Loading a damaged `.bsp` with "Map…" could close the application or freeze the preview. Damaged maps are now refused with a message.
+- Previewing an effect over a long selection froze the window. It now runs in the background.
+- A damaged `settings.json` was silently discarded. It is now kept as `settings.json.bad`.
+- Saved rule presets are written atomically.
+- Very large MP3 files (over 357 MB) could fail to open.
+
+#### Added
+- `crash.log` in the settings folder records any fatal error, with the version and the Windows build.
+
+#### Build and release
+- `build/publish.ps1` refuses to build from uncommitted changes (`-AllowDirty` for local tests only).
+- Test dependencies updated (xUnit 2.9.3). The vulnerable transitive packages are gone.
+
+### 1.0.7
+
+- **Map acoustics in the preview.** "Map…" loads a `.bsp`; occlusion, the `dsp_spatial` wall delays and the `dsp 1`
+  automatic room are traced against the map's brushes.
+- **dsp_facingaway** setting; stereo `<` waves crossfade between their front and rear takes, as the engine does.
+- Sound mixers (`soundmixers.txt`), every DSP processor of the engine, a seed for replayable previews, and "▶ In game".
+
+### 1.0.6
+
+- "NEW" tags on recently added features, and an in-app updater (Help › Check for updates).
+
+### 1.0.5
+
+- Effects Studio: waves can be dropped into its Sources list, which is wired to the Audio editor.
+
+### 1.0.4
+
+- Audio editor: Effects Studio, volume envelope, time stretch and pitch shift, Spatial Preview.
+
+## Pull request: `refactorAPP` → `main`
+
+This branch takes `main` from 1.0.2 to **1.1.1** (11 commits, 112 files, +13,562 / −420 lines).
+
+**What it adds**
+- Audio editor and Effects Studio (1.0.4–1.0.5); better automatic "Find sounds" (1.1.1).
+- Preview closer to the engine without opening the game: map acoustics from the `.bsp` (occlusion, `dsp_spatial`,
+  automatic room), listener at the map's `env_soundscape`, underwater from the map's water with the game's
+  `Player.AmbientUnderWater`, sound mixers, `dsp_facingaway`, every engine DSP processor, replayable seed.
+- "▶ In game" to hear the soundscape in the running game (checked in Garry's Mod).
+- In-app updater, checked against GitHub's SHA-256 digests; .NET 10 (LTS).
+
+**LTS audit fixes** — 23 defects found and fixed (P0 0 · P1 5 · P2 9 · P3 9): crashes on damaged MP3 and `.bsp` files,
+UI freezes on long effect previews, lost settings, an updater that could leave a half-installed app, overlapping
+panels, accessibility names, and the "In game" command that never played.
+
+**How it was checked**
+- 824 automated tests pass (716 core + 108 UI); fuzzing over 5,802 damaged files; performance and memory runs.
+- The 1.1.1 build was made from `3854c2e` on a clean tree, installed over 1.1.0, started and closed without errors.
+
+**Not verified yet** — a hands-on pass over every control, a 2-hour untouched run of the final build, and comparing the
+preview with the game by ear. Details in [docs/LTS_TEST_RESULTS.md](docs/LTS_TEST_RESULTS.md).
+
 ## Building from source
 
-Requires the .NET 8 SDK.
+Requires the .NET 10 SDK (LTS, supported until November 2028).
 
 ```powershell
 dotnet build SoundscapeTool.sln
 dotnet test SoundscapeTool.sln
 dotnet run --project src/SoundscapeTool.App
-./build/publish.ps1 -Version 1.0.0     # portable zip (+ installer when Inno Setup 6 is installed) in artifacts/
+./build/publish.ps1 -Version 1.1.3     # portable zip (+ installer when Inno Setup 6 is installed) in artifacts/; refuses uncommitted changes
 ```
 
 Set `SSTOOL_AUDIO_TESTS=1` to also run the test that plays through the real audio device. Set

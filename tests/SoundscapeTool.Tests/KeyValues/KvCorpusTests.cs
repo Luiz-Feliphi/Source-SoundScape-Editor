@@ -24,7 +24,7 @@ public class KvCorpusTests
     public void ParsesWithoutSyntaxErrors(string fileName)
     {
         var doc = KvDocument.Parse(Corpus.Read(fileName));
-        Assert.Empty(doc.Diagnostics.Where(d => d.Severity == KvSeverity.Error));
+        Assert.DoesNotContain(doc.Diagnostics, d => d.Severity == KvSeverity.Error);
     }
 
     [Theory]
@@ -35,7 +35,7 @@ public class KvCorpusTests
         string formatted = KvFormatter.Format(original);
         var reparsed = KvDocument.Parse(formatted);
 
-        Assert.Empty(reparsed.Diagnostics.Where(d => d.Severity == KvSeverity.Error));
+        Assert.DoesNotContain(reparsed.Diagnostics, d => d.Severity == KvSeverity.Error);
         Assert.Equal(Shape(original.Root), Shape(reparsed.Root));
         Assert.Equal(CommentCount(Corpus.Read(fileName)), CommentCount(formatted));
     }

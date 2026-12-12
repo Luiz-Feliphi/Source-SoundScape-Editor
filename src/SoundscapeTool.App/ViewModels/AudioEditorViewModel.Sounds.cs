@@ -98,7 +98,7 @@ public sealed partial class AudioEditorViewModel
             return;
         }
 
-        var found = ClipEditing.FindSounds(Clip, ThresholdDb, MinSilence, MinSound);
+        var found = ClipEditing.FindSounds(Clip, ThresholdDb, MinSilence, MinSound, splitTouching: SplitTouching);
         if (found.Count == 0)
         {
             Status = "No sound found with these settings: raise the threshold (closer to 0 dB) or shorten the silence.";
@@ -114,6 +114,19 @@ public sealed partial class AudioEditorViewModel
 
         SelectedSegment = Segments.FirstOrDefault();
         Status = $"Found {found.Count} sound(s). Rename them, mark the loops and choose the folder, then save.";
+    }
+
+    /// <summary>Sets the silence threshold from the recording's own noise floor and loud parts.</summary>
+    [RelayCommand]
+    private void AutoThreshold()
+    {
+        if (Clip is null)
+        {
+            return;
+        }
+
+        ThresholdDb = ClipEditing.AutoThresholdDb(Clip);
+        Status = $"Silence threshold set to {ThresholdDb:0} dB from the recording's noise floor.";
     }
 
     [RelayCommand]

@@ -11,7 +11,8 @@ public sealed partial class AudioEditorViewModel
     public ProgressAudio? ToProgress() => Clip is null ? null : new ProgressAudio(
         FileName, BaseName, DestinationFolder, Mono, ThresholdDb, MinSilence, MinSound, _sourceHadLoopPoint,
         Segments.Select(s => new ProgressSegment(s.Name, s.Folder, s.IsLoop, s.LoopStart, s.Start, s.End, s.CrossfadeMs)).ToArray(),
-        SelectedSegment is null ? -1 : Segments.IndexOf(SelectedSegment), SelectionStart, SelectionEnd, Cursor);
+        SelectedSegment is null ? -1 : Segments.IndexOf(SelectedSegment), SelectionStart, SelectionEnd, Cursor,
+        Envelope.Count == 0 ? null : Envelope.Select(p => new ProgressEnvelopePoint(p.Frame, p.Gain)).ToArray());
 
     /// <summary>Shows a sound restored from a progress file, with its marked sounds and options. Undo starts empty.</summary>
     public void LoadProgress(ProgressAudio work, AudioClip clip)
@@ -35,6 +36,14 @@ public sealed partial class AudioEditorViewModel
         SelectionStart = work.SelectionStart;
         SelectionEnd = work.SelectionEnd;
         Cursor = work.Cursor;
+        foreach (var p in work.Envelope ?? Array.Empty<ProgressEnvelopePoint>())
+        {
+            if (p.Frame >= 0 && p.Frame <= clip.FrameCount && double.IsFinite(p.Gain))
+            {
+                SetEnvelopePoint(p.Frame, p.Gain);
+            }
+        }
+
         NotifySegmentsChanged();
         ClipChanged();
     }

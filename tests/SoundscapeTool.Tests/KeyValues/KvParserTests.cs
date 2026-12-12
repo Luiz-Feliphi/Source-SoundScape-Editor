@@ -22,6 +22,20 @@ public class KvParserTests
         }
         """;
 
+    [Theory]
+    [InlineData("\"k\" ")] // keyed blocks: "k" { "k" { ...
+    [InlineData("")]       // keyless blocks: { { { ...
+    public void Very_deep_nesting_is_reported_without_overflowing_the_stack(string key)
+    {
+        // A binary file read as text (e.g. a .ssp zip) can hold this many '{' in a row.
+        string text = string.Concat(Enumerable.Repeat(key + "{", 200_000));
+
+        var doc = KvDocument.Parse(text);
+
+        Assert.Equal(text, doc.ToText());
+        Assert.Contains(doc.Diagnostics, d => d.Message.Contains("nested more than", StringComparison.Ordinal));
+    }
+
     [Fact]
     public void KeepsRepeatedKeysInOrder()
     {

@@ -98,6 +98,36 @@ public class MixerTests
         return buffer;
     }
 
+    [Theory]
+    [InlineData(1f, 0.8f)]   // facing the listener: the left (front) take only
+    [InlineData(-1f, 0.2f)]  // facing away: the right (rear) take only
+    [InlineData(0f, 0.5f)]   // side on: half of each
+    public void StereoDirectionalWaveCrossfadesFrontAndRearTakes(float face, float expected)
+    {
+        // SW_Mix16StereoDirectional: x = r + (l - r) * (1 + dspface) / 2 on both sides.
+        var samples = Enumerable.Repeat(new[] { 0.8f, 0.2f }, 4000).SelectMany(x => x).ToArray();
+        var mixer = new Mixer(44100);
+        var voice = mixer.Play(new AudioClip(samples, 2, 44100, 0, "test", true), 1, 1);
+        voice.Directional = true;
+        voice.DspFace = face;
+
+        var output = Render(mixer, 512);
+        Assert.Equal(expected, output[256 * 2], 3);
+        Assert.Equal(expected, output[(256 * 2) + 1], 3);
+    }
+
+    [Fact]
+    public void StereoWaveWithoutDirectionalKeepsItsChannels()
+    {
+        var samples = Enumerable.Repeat(new[] { 0.8f, 0.2f }, 4000).SelectMany(x => x).ToArray();
+        var mixer = new Mixer(44100);
+        mixer.Play(new AudioClip(samples, 2, 44100, 0, "test", true), 1, 1).DspFace = -1f;
+
+        var output = Render(mixer, 512);
+        Assert.Equal(0.8f, output[256 * 2], 3);
+        Assert.Equal(0.2f, output[(256 * 2) + 1], 3);
+    }
+
     [Fact]
     public void NonLoopingVoicePlaysOnceAndFinishes()
     {

@@ -234,7 +234,13 @@ public sealed class GameService
     }
 
     /// <summary>The active game's <c>scripts/dsp_presets.txt</c> (the room effect presets), or null when it has none.</summary>
-    public string? ReadDspPresets()
+    public string? ReadDspPresets() => ReadScript("scripts/dsp_presets.txt");
+
+    /// <summary>
+    /// A game sound (an entry of the sound scripts listed in <c>scripts/game_sounds_manifest.txt</c>) of the active game:
+    /// its first wave and its volume, or null when no script defines it.
+    /// </summary>
+    public GameSound? ReadGameSound(string name)
     {
         if (Active is null)
         {
@@ -244,7 +250,44 @@ public sealed class GameService
         try
         {
             using var fs = GameFileSystem.FromGameInfo(Active.LoadGameInfo());
-            return fs.Find("scripts/dsp_presets.txt") is { } file ? ReadText(file) : null;
+            if (fs.Find("scripts/game_sounds_manifest.txt") is not { } manifest)
+            {
+                return null;
+            }
+
+            foreach (var listed in KvDocument.Parse(ReadText(manifest)).Entries.SelectMany(e => e.Children))
+            {
+                if (listed.Value is not { } path || fs.Find(path.Replace('\\', '/')) is not { } file)
+                {
+                    continue;
+                }
+
+                var entry = KvDocument.Parse(ReadText(file)).Entries.FirstOrDefault(e => e.KeyIs(name));
+                if (entry is not null)
+                {
+                    return GameSound.From(entry);
+                }
+            }
+        }
+        catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException)
+        {
+        }
+
+        return null;
+    }
+
+    /// <summary>A text file of the active game through its search paths (folders and VPKs), or null when it has none.</summary>
+    public string? ReadScript(string path)
+    {
+        if (Active is null)
+        {
+            return null;
+        }
+
+        try
+        {
+            using var fs = GameFileSystem.FromGameInfo(Active.LoadGameInfo());
+            return fs.Find(path) is { } file ? ReadText(file) : null;
         }
         catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException)
         {

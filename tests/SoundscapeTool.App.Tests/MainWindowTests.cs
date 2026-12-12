@@ -3,6 +3,7 @@ using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using AvaloniaEdit;
 using SoundscapeTool.App;
 using SoundscapeTool.App.Services;
@@ -11,6 +12,10 @@ using SoundscapeTool.App.Views;
 using SoundscapeTool.Core.Model;
 
 [assembly: AvaloniaTestApplication(typeof(SoundscapeTool.App.Tests.TestAppBuilder))]
+
+// One application for the whole run. Per-test isolation resets the dispatcher and the font manager between tests, and a
+// render queued by a window still open then fails ("fonts:SystemFonts" not found) inside whichever test happens to be ending.
+[assembly: AvaloniaTestIsolation(AvaloniaTestIsolationLevel.PerAssembly)]
 
 namespace SoundscapeTool.App.Tests;
 
@@ -175,6 +180,65 @@ public sealed class MainWindowTests
     }
 
     private static TextEditor Editor(MainWindow window) => window.FindControl<TextEditor>("TextEditor")!;
+
+    [AvaloniaFact]
+    public void Panels_saved_too_small_open_at_their_minimum_size()
+    {
+        var window = new MainWindow { Width = 1480, Height = 920 };
+        var vm = new MainViewModel(new FakeDialogs());
+        vm.Settings.RightPanelWidth = 130; // as saved after dragging Properties almost shut
+        vm.Settings.BottomPanelHeight = 50;
+        window.DataContext = vm;
+        window.Show();
+        vm.Initialize(new[] { CorpusFile("soundscapes_coast.txt") }, detectGames: false);
+        window.UpdateLayout();
+
+        var body = window.FindControl<Grid>("BodyGrid")!;
+        var center = window.FindControl<Grid>("CenterGrid")!;
+        Assert.True(body.ColumnDefinitions[4].ActualWidth >= 260, $"Properties {body.ColumnDefinitions[4].ActualWidth}");
+        Assert.True(center.RowDefinitions[2].ActualHeight >= 170, $"Audio preview {center.RowDefinitions[2].ActualHeight}");
+
+        vm.ShowRight = false; // hiding must still collapse the panel completely
+        window.UpdateLayout();
+        Assert.Equal(0, body.ColumnDefinitions[4].ActualWidth);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void A_narrow_rule_card_puts_its_preview_controls_on_a_second_line_instead_of_over_the_title()
+    {
+        var window = new MainWindow { Width = 1480, Height = 920 };
+        var vm = new MainViewModel(new FakeDialogs());
+        window.DataContext = vm;
+        window.Show();
+        vm.Initialize(new[] { TempCopy(Sample) }, detectGames: false);
+        window.UpdateLayout();
+
+        Avalonia.Controls.StackPanel Controls() => window.GetVisualDescendants().OfType<Avalonia.Controls.StackPanel>()
+            .First(p => p.Classes.Contains("ruleControls") && p.DataContext is RuleViewModel { IsRandom: true });
+        bool Overlap()
+        {
+            var controls = Controls();
+            var info = ((Avalonia.Controls.Grid)controls.Parent!).Children.OfType<Avalonia.Controls.StackPanel>().Single(c => Avalonia.Controls.Grid.GetColumn(c) == 2 && !c.Classes.Contains("ruleControls"));
+            var a = info.Bounds;
+            var b = controls.Bounds;
+            Assert.True(a.Width > 100, $"the title has {a.Width} px left");
+            return a.Intersects(b);
+        }
+
+        Assert.Equal(0, Avalonia.Controls.Grid.GetRow(Controls())); // wide: one line
+        Assert.False(Overlap());
+
+        window.Width = 1000; // the window's minimum: the editor column is squeezed between the side panels
+        vm.Settings.LeftPanelWidth = 300;
+        window.UpdateLayout();
+        Dispatcher.UIThread.RunJobs();
+        window.UpdateLayout();
+
+        Assert.Equal(1, Avalonia.Controls.Grid.GetRow(Controls()));
+        Assert.False(Overlap());
+        window.Close();
+    }
 
     [AvaloniaFact]
     public void Window_opens_a_corpus_file_and_shows_its_rules()

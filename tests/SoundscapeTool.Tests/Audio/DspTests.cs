@@ -164,8 +164,112 @@ public class DspTests
     {
         var notes = new List<string>();
         var channel = new DspChannel(Rate, 0.2, notes);
-        channel.SetPreset(DspPresetFile.Parse(SamplePresets + "{ 5 SIMPLE 0.2 0.7 0 0 80 0.5 { PTC 1 2 3 4 } }"), 5);
-        Assert.Contains("PTC", notes);
+        channel.SetPreset(DspPresetFile.Parse(SamplePresets + "{ 5 SIMPLE 0.2 0.7 0 0 80 0.5 { XYZ 1 2 3 4 } }"), 5);
+        Assert.Contains("XYZ", notes);
+    }
+
+    private static float[] Run(IDspProcessor p, Func<int, float> input, int count) =>
+        Enumerable.Range(0, count).Select(i => p.Process(input(i))).ToArray();
+
+    private static int ZeroCrossings(float[] y, int from, int to) =>
+        Enumerable.Range(from + 1, to - from - 1).Count(i => (y[i - 1] < 0) != (y[i] < 0));
+
+    [Fact]
+    public void ENV_ramps_move_one_step_per_sample_and_end_in_silence()
+    {
+        // 1 s attack (longer than 16384 samples) reaches the peak; after it the level only falls, then stays silent.
+        var env = Build("{ ENV 0 1.0 0.5 0.5 1000 100 100 1000 0 }");
+        var y = Run(env, _ => 1f, Rate * 3);
+        Assert.True(y[0] < 0.001);
+        Assert.InRange(y[Rate - 1], 0.99, 1.0);
+        Assert.True(Enumerable.Range(Rate, 2 * Rate - 1).All(i => y[i] <= y[i - 1]));
+        Assert.Equal(0f, y[^1]);
+
+        // A 10 ms attack is only 441 steps of 1/16384: the engine's envelope does not reach the peak in time.
+        var shortAttack = Run(Build("{ ENV 0 1.0 1.0 1.0 10 0 1000 0 0 }"), _ => 1f, Rate / 50);
+        Assert.InRange(shortAttack[(Rate / 100) - 1], 0.02, 0.03);
+    }
+
+    [Theory]
+    [InlineData(2.0)]
+    [InlineData(0.5)]
+    public void PTC_shifts_the_pitch_and_keeps_the_length(double pitch)
+    {
+        var ptc = Build(FormattableString.Invariant($"{{ PTC {pitch} 100 20 }}"));
+        var y = Run(ptc, i => MathF.Sin(2 * MathF.PI * 441 * i / Rate), Rate);
+        double ratio = ZeroCrossings(y, Rate / 4, Rate) / (double)(2 * 441 * 0.75);
+        Assert.InRange(ratio, pitch * 0.85, pitch * 1.15);
+    }
+
+    [Fact]
+    public void PTC_at_unity_is_the_input_one_slice_later()
+    {
+        var y = Run(Build("{ PTC 1.0 100 20 }"), i => MathF.Sin(i * 0.01f), Rate / 2);
+        int slice = Rate / 10;
+        Assert.True(y.Take(slice - 1).All(v => v == 0));
+        Assert.True(Enumerable.Range(slice + 2, slice).All(i => Math.Abs(y[i] - MathF.Sin((i - slice) * 0.01f)) < 0.02f));
+    }
+
+    [Fact]
+    public void CRS_sweeps_a_short_delay_and_mix_zero_is_dry()
+    {
+        Func<int, float> sine = i => MathF.Sin(2 * MathF.PI * 300 * i / Rate);
+        var dry = Run(Build("{ CRS SIN 2 0.5 0 }"), sine, Rate);
+        Assert.True(dry.Select((v, i) => Math.Abs(v - sine(i))).Max() < 1e-6);
+
+        var wet = Run(Build("{ CRS SIN 2 0.5 1 }"), sine, Rate);
+        Assert.All(wet, v => Assert.True(float.IsFinite(v) && Math.Abs(v) <= 1.01f));
+        Assert.True(wet.Skip(Rate / 2).Select((v, i) => Math.Abs(v - sine(i + (Rate / 2)))).Max() > 0.1);
+    }
+
+    [Fact]
+    public void AMP_self_modulation_drops_once_and_stays_as_the_engines_ramp_never_hits_its_target()
+    {
+        // The Water S preset (dsp_water 14): 10 Hz, depth 0.6, 80 ms glide, rand 0.
+        var y = Run(Build("{ AMP 1.0 0 0 0.0 10.0 0.6 80 0 }"), _ => 1f, Rate * 3);
+        Assert.All(y.Take(Rate / 10), v => Assert.Equal(1f, v));
+        Assert.All(y.Skip(Rate / 5), v => Assert.Equal(1640f / 4096, v)); // 4096 − 2457, and one short
+    }
+
+    [Fact]
+    public void AMP_random_self_modulation_keeps_moving()
+    {
+        var y = Run(Build("{ AMP 1.0 1.0 0 0 10 0.5 1 1 }"), _ => 1f, Rate * 2);
+        Assert.InRange(y.Min(), 0.49, 1.0);
+        Assert.True(y.Skip(Rate).Distinct().Count() > 5);
+    }
+
+    [Fact]
+    public void An_auditioned_file_is_heard_dry_beside_an_underwater_soundscape_and_wet_only_when_asked()
+    {
+        var library = DspPresetFile.Parse(string.Join("\n", Enumerable.Range(0, 15).Select(i => $"{{ {i} LINEAR 0.2 0.7 0 0 80 0.5 {(i == 14 ? "{ AMP 0.25 1 0 0 }" : "{ 0 }")} }}")));
+        var clip = new AudioClip(Enumerable.Repeat(0.5f, Rate * 10).ToArray(), 1, Rate, -1, "t", true);
+        float Level(bool audition, bool underwater, bool auditionUnderwater)
+        {
+            var mixer = new Mixer(Rate) { Dsp = new DspBus(Rate) { Underwater = underwater, AuditionUnderwater = auditionUnderwater } };
+            mixer.Dsp.SetLibrary(library);
+            mixer.Dsp.SetCvars(0, 14);
+            mixer.Play(clip, 1f, 1f, audition: audition);
+            var buffer = new float[Rate * 2];
+            mixer.Read(buffer, 0, buffer.Length);
+            return buffer[^1];
+        }
+
+        Assert.Equal(0.5f, Level(audition: true, underwater: true, auditionUnderwater: false), 4);
+        Assert.Equal(0.125f, Level(audition: true, underwater: false, auditionUnderwater: true), 4);
+        Assert.Equal(0.125f, Level(audition: false, underwater: false, auditionUnderwater: true), 4); // dsp_player 14 alone
+        Assert.Equal(0.03125f, Level(audition: false, underwater: true, auditionUnderwater: false), 4);
+    }
+
+    [Fact]
+    public void RVA_with_moddly_modulates_its_delays()
+    {
+        var noise = new Random(3);
+        float[] input = Enumerable.Range(0, Rate).Select(_ => (float)(noise.NextDouble() - 0.5)).ToArray();
+        var still = Run(Build("{ RVA 100 30 4 0.7 1 0 0 0 1 }"), i => input[i], Rate);
+        var moving = Run(Build("{ RVA 100 30 4 0.7 1 0 0 5 1 }"), i => input[i], Rate);
+        Assert.All(moving, v => Assert.True(float.IsFinite(v)));
+        Assert.True(Enumerable.Range(Rate / 2, Rate / 2).Select(i => Math.Abs(moving[i] - still[i])).Max() > 0.01);
     }
 
     private static IDspProcessor Build(string line) =>
@@ -295,13 +399,13 @@ public class DspTests
     }
 
     [Fact]
-    public void LFO_EFO_and_MDY_are_no_longer_reported_as_unported()
+    public void Every_engine_processor_type_is_ported()
     {
         var notes = new List<string>();
-        var library = DspPresetFile.Parse(SamplePresets + "{ 5 LINEAR 0.2 0.7 0 0 80 0.5 { LFO SIN 3000 0 0.25 } { EFO -30 20 200 } { MDY PLAIN 100 0.0 1.0 0 0 0 LO 0 0 50 1.0 } { PTC 1 2 3 4 } }");
+        var library = DspPresetFile.Parse(SamplePresets + "{ 5 LINEAR 0.2 0.7 0 0 80 0.5 { LFO SIN 3000 0 0.25 } { EFO -30 20 200 } { MDY PLAIN 100 0.0 1.0 0 0 0 LO 0 0 50 1.0 } { PTC 1.5 100 20 } { CRS SIN 2 0.5 0.5 } { ENV 0 1 1 1 0 0 1000 0 0 } { RVA 100 30 4 0.7 1 0 0 5 1 } { AMP 1 1 0 0 10 0.5 1 1 } }");
         var channel = new DspChannel(Rate, 0.2, notes);
         channel.SetPreset(library, 5);
-        Assert.Equal(new[] { "PTC" }, notes);
+        Assert.Empty(notes);
     }
 
     [Fact]
@@ -330,14 +434,14 @@ public class DspTests
     }
 
     [Fact]
-    public void The_automatic_room_preset_needs_map_geometry_so_the_room_stays_dry()
+    public void Without_a_map_the_automatic_room_preset_stays_0_so_the_room_stays_dry()
     {
         var mixer = new Mixer(Rate) { Dsp = new DspBus(Rate) };
         mixer.Dsp.SetLibrary(Library);
         mixer.Dsp.SetCvars(1, 0);
         mixer.Read(new float[Mixer.BlockFrames * 2], 0, Mixer.BlockFrames * 2);
         Assert.False(mixer.Dsp.RoomActive);
-        Assert.Equal((1f, 0f), mixer.Dsp.Split(0.5));
+        Assert.Equal(new DspSplit(1f, 0f, 0f), mixer.Dsp.Split(0.5));
     }
 
     [Fact]
@@ -349,11 +453,11 @@ public class DspTests
         mixer.Read(new float[Mixer.BlockFrames * 2], 0, Mixer.BlockFrames * 2);
 
         mixer.Dsp.Volume = 1.0;
-        Assert.Equal((0.5f, 0.5f), mixer.Dsp.Split(0.5));
+        Assert.Equal(new DspSplit(0.5f, 0.5f, 0f), mixer.Dsp.Split(0.5));
         mixer.Dsp.Volume = 2.0;
-        Assert.Equal((0.5f, 1.0f), mixer.Dsp.Split(0.5)); // wet capped at 1, dry not reduced further
+        Assert.Equal(new DspSplit(0.5f, 1.0f, 0f), mixer.Dsp.Split(0.5)); // wet capped at 1, dry not reduced further
         mixer.Dsp.Volume = 0.5;
-        Assert.Equal((0.75f, 0.25f), mixer.Dsp.Split(0.5));
+        Assert.Equal(new DspSplit(0.75f, 0.25f, 0f), mixer.Dsp.Split(0.5));
     }
 
     [Fact]
@@ -379,6 +483,27 @@ public class DspTests
         Assert.True(voice.Finished);
         Assert.True(tail > 1.0, $"tail {tail}");
         Assert.All(buffer, v => Assert.True(float.IsFinite(v)));
+    }
+
+    [Fact]
+    public void Dsp_water_runs_over_the_whole_mix_only_while_underwater()
+    {
+        // Preset 4 (a 100 ms delay) as dsp_water: a short clip gets an echo 100 ms later, only when underwater.
+        float[] Render(bool underwater)
+        {
+            var mixer = new Mixer(Rate) { Dsp = new DspBus(Rate) { WaterPreset = 4, Underwater = underwater } };
+            mixer.Dsp.SetLibrary(Library);
+            mixer.Play(SoundscapeTool.Audio.Decoding.AudioDecoder.Decode(TestWaves.Pcm16(Rate / 50, value: 16384), "t.wav"), 1f, 1f);
+            var buffer = new float[Rate / 2 * 2];
+            mixer.Read(buffer, 0, buffer.Length);
+            return buffer;
+        }
+
+        static double Energy(float[] b, double from, double to) =>
+            Enumerable.Range((int)(Rate * from) * 2, (int)(Rate * (to - from)) * 2).Sum(i => Math.Abs((double)b[i]));
+
+        Assert.True(Energy(Render(underwater: false), 0.1, 0.12) < 1e-3);
+        Assert.True(Energy(Render(underwater: true), 0.1, 0.12) > 10);
     }
 
     [Fact]

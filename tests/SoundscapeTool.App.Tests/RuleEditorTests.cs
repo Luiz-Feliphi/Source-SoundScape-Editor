@@ -1,4 +1,6 @@
+using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
+using Avalonia.VisualTree;
 using SoundscapeTool.App.ViewModels;
 using SoundscapeTool.App.Views;
 using SoundscapeTool.Core.Model;
@@ -57,11 +59,11 @@ public sealed class RuleEditorTests
             Assert.Contains("1.0", vm.Editor.Fields.Single(f => f.Key == "fadetime").QuickValues!);
 
             vm.Preview.SelectedProfile = vm.Preview.Profiles.Single(p => p.Profile?.Id == "source2013");
-            Assert.Equal(new[] { "Identity", "DSP" }, vm.Editor!.Groups.Select(g => g.Title)); // TF2/CS:S: no fadetime, no soundmixer
+            Assert.Equal(new[] { "Identity", "DSP", "Sound mixer" }, vm.Editor!.Groups.Select(g => g.Title)); // TF2/CS:S: no fadetime
 
             vm.Preview.SelectedProfile = vm.Preview.Profiles.Single(p => p.Profile?.Id == "garrysmod");
             Assert.True(vm.Preview.ShowListenerOrigin);
-            Assert.Equal(new[] { "Identity", "Transitions", "DSP" }, vm.Editor!.Groups.Select(g => g.Title));
+            Assert.Equal(new[] { "Identity", "Transitions", "DSP", "Sound mixer" }, vm.Editor!.Groups.Select(g => g.Title));
             vm.SelectedRule = vm.Rules[0];
             Assert.Contains("origin", Keys(vm));
             Assert.Contains("radius", Keys(vm));
@@ -191,6 +193,41 @@ public sealed class RuleEditorTests
         Assert.Contains("type: playlooping ≠ playrandom", dialogs.LastMessage);
         Assert.Contains("pitch", dialogs.LastMessage);
         Assert.Equal("90", ((RandomRule)vm.Rules[1].Rule).Pitch);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task Two_rules_picked_with_Ctrl_click_are_compared_without_copying()
+    {
+        var (window, vm, dialogs) = Open();
+        var list = window.GetVisualDescendants().OfType<ListBox>().Single(l => l.Classes.Contains("rules"));
+        vm.SelectedRule = vm.Rules[0];
+        await vm.CopyRuleCommand.ExecuteAsync(null); // a copied rule does not wake the button up
+        Assert.False(vm.CompareSelectedCommand.CanExecute(null));
+
+        list.SelectedItem = vm.Rules[0];
+        list.Selection.Select(1); // what Ctrl+click does
+        for (int i = 0; i < 10; i++) // the game finishes loading and the rule list is rebuilt
+        {
+            await Task.Delay(30);
+            Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+        }
+
+        Assert.Equal(2, vm.SelectedRules.Count);
+        Assert.All(list.GetVisualDescendants().OfType<ListBoxItem>().Take(2), item => Assert.True(item.IsSelected));
+        Assert.Same(vm.Rules[0], vm.SelectedRule); // the editor keeps showing the first
+        Assert.True(vm.CompareSelectedCommand.CanExecute(null));
+
+        dialogs.AskAnswer = true;
+        await vm.CompareSelectedCommand.ExecuteAsync(null);
+        Assert.Contains("type: playlooping ≠ playrandom", dialogs.LastMessage);
+        Assert.Contains("picked first", dialogs.LastMessage);
+        Assert.Equal("90", ((RandomRule)vm.Rules[1].Rule).Pitch);
+
+        list.SelectedItem = vm.Rules[1]; // a plain click leaves one
+        Assert.Single(vm.SelectedRules);
+        Assert.False(vm.CompareSelectedCommand.CanExecute(null));
+        Assert.True(vm.CompareWithCopiedCommand.CanExecute(null)); // the Edit menu's way still works
         window.Close();
     }
 

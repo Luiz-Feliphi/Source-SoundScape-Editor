@@ -82,12 +82,18 @@ internal sealed class Ramp
     private int _initial;
     private int _sign = 1;
     private int _previous;
+    private bool _endAtTime;
 
     /// <summary>True once the ramp reached its end (a fresh, unstarted ramp is also "at its end").</summary>
     public bool HitEnd { get; private set; } = true;
 
-    public void Init(double seconds, int rate, int initial, int target)
+    /// <summary>
+    /// <c>RMP_Init</c>. With <paramref name="endAtTime"/> the value moves by at most 1 per sample and the ramp ends when its time
+    /// is up, even short of the target (the envelope's ramps); otherwise it always reaches the target.
+    /// </summary>
+    public void Init(double seconds, int rate, int initial, int target, bool endAtTime = false)
     {
+        _endAtTime = endAtTime;
         int run = (int)(seconds * rate);
         int rise = target - initial;
         double step = run <= 0 ? 0 : Math.Abs(rise) / (double)run;
@@ -113,7 +119,16 @@ internal sealed class Ramp
             HitEnd = true;
         }
 
-        _previous = _sign > 0 ? _initial + d : _initial - d;
+        int y = _sign > 0 ? _initial + d : _initial - d;
+        if (!_endAtTime)
+        {
+            _previous = y;
+        }
+        else if (Math.Abs(y - _previous) >= 1)
+        {
+            _previous += _sign;
+        }
+
         return _previous;
     }
 }
@@ -267,7 +282,7 @@ internal sealed class EnvelopeGate : IDspProcessor
 }
 
 /// <summary><c>MDY</c>: a delay whose length jumps to a random shorter value now and then, gliding between the two by crossfade.</summary>
-internal sealed class ModulatedDelay : IDspProcessor
+internal sealed class ModulatedDelay : IDspProcessor, IDspModulatable
 {
     private readonly Delay _delay;
     private readonly int _rate;
@@ -320,14 +335,210 @@ internal sealed class ModulatedDelay : IDspProcessor
             _modCurrent = _modTime;
             int d0 = _delay.MaxDelay;
             int low = (int)(d0 * (1.0 - _depth));
-            _target = Math.Min(d0, _random.Next(low, d0 + 1));
-            _changing = true;
-            _ramp.Init(_glide, _rate, 0, Q.PMax);
-            _crossfade = 0;
+            ChangeTap(_random.Next(low, d0 + 1));
         }
 
         return Mix(x, y);
     }
 
-    private float Mix(float x, float y) => x + ((y - x) * _mix);
+    public int MaxDelay => _delay.MaxDelay;
+
+    /// <summary>The tap the delay reads (or is gliding to).</summary>
+    public int Tap => _changing ? _target : _delay.MainTapSamples;
+
+    /// <summary>
+    /// <c>MDY_Mod</c>: <paramref name="value"/> 1 … -1 sets the tap to 0 … the full delay; below -2 the value is taken +10 and the
+    /// output's phase is inverted.
+    /// </summary>
+    public void Modulate(float value)
+    {
+        _phaseInvert = value < -2;
+        if (_phaseInvert)
+        {
+            value += 10;
+        }
+
+        float v2 = -(value + 1f) / 2f;
+        int d0 = _delay.MaxDelay;
+        ChangeTap(d0 + (int)(d0 * v2));
+    }
+
+    private bool _phaseInvert;
+
+    /// <summary><c>MDY_ChangeVal</c>: glide to tap <paramref name="t"/> (capped at the full delay) over the glide time.</summary>
+    public void ChangeTap(int t)
+    {
+        _target = Math.Min(_delay.MaxDelay, t);
+        _changing = true;
+        _ramp.Init(_glide, _rate, 0, Q.PMax);
+        _crossfade = 0;
+    }
+
+    private float Mix(float x, float y) => x + (((_phaseInvert ? -y : y) - x) * _mix);
+}
+
+/// <summary>
+/// <c>CRS</c>: chorus/flanger. An LFO (wave 0–8, rate in Hz) sweeps the tap of a linear delay of up to 100 ms × depth; each change
+/// of the LFO value glides to the new tap over 5 ms. The result is mixed with the input by <c>mix</c>.
+/// </summary>
+internal sealed class Chorus : IDspProcessor
+{
+    private const int LfoBits = 14;
+    private readonly ModulatedDelay _delay;
+    private readonly Lfo _lfo;
+    private int _lfoPrevious;
+
+    public Chorus(int lfoType, double hz, double depth, double mix, int rate)
+    {
+        int d = (int)(depth * Q.MsToSamples(100, rate));
+        _delay = new ModulatedDelay(new Delay(d, 0, Q.PMax, Delay.Linear), rate, 0.005, 0, 0, mix);
+        _lfo = new Lfo(lfoType, hz, oneShot: false, gain: 1.0, rate);
+    }
+
+    public float Process(float x)
+    {
+        float y = _delay.Process(x);
+        int l = (int)MathF.Round(_lfo.Process(x) * 32768f);
+        if (l != _lfoPrevious)
+        {
+            int d = _delay.MaxDelay;
+            l = Math.Max(0, l);
+            _delay.ChangeTap(d - ((l * d) >> LfoBits));
+            _lfoPrevious = l;
+        }
+
+        return y;
+    }
+}
+
+/// <summary>
+/// <c>ENV</c>: a one-shot ADSR envelope (attack 0→amp1, decay →amp2, sustain →amp3, release →0) multiplied into the signal.
+/// The ramps move at most one 14-bit step per sample and stop when their time is up; after the release the output is silent.
+/// </summary>
+internal sealed class Envelope : IDspProcessor
+{
+    private const int Bits = 14;
+    private readonly Ramp[] _ramps = { new(), new(), new(), new() };
+    private readonly bool _exponential;
+    private int _index;
+    private bool _done;
+
+    public Envelope(double amp1, double amp2, double amp3, double attackMs, double decayMs, double sustainMs, double releaseMs, bool exponential, int rate)
+    {
+        int a1 = (int)(amp1 * (1 << Bits));
+        int a2 = (int)(amp2 * (1 << Bits));
+        int a3 = (int)(amp3 * (1 << Bits));
+        _ramps[0].Init(attackMs / 1000.0, rate, 0, a1, endAtTime: true);
+        _ramps[1].Init(decayMs / 1000.0, rate, a1, a2, endAtTime: true);
+        _ramps[2].Init(sustainMs / 1000.0, rate, a2, a3, endAtTime: true);
+        _ramps[3].Init(releaseMs / 1000.0, rate, a3, 0, endAtTime: true);
+        _exponential = exponential;
+    }
+
+    public float Process(float x)
+    {
+        if (_done)
+        {
+            return 0;
+        }
+
+        var ramp = _ramps[_index];
+        float y = ramp.Next() / (float)(1 << Bits);
+        if (ramp.HitEnd && ++_index > 3)
+        {
+            _done = true;
+        }
+
+        return _exponential ? x * y * y : x * y;
+    }
+}
+
+/// <summary>
+/// <c>PTC</c>: pitch shift without changing the length. Input is collected in slices of <c>timeslice</c> ms; each full slice is
+/// lengthened (pitch up) or shortened (pitch down) by repeating or cutting its end with a linear crossfade, and the previous
+/// rebuilt slice is read back at <c>pitch</c> × speed. One slice of latency, as in the engine.
+/// </summary>
+internal sealed class PitchShifter : IDspProcessor
+{
+    private readonly float[] _in;
+    private readonly float[] _out;
+    private readonly int _crossfade;
+    private readonly int _cut;
+    private readonly bool _expand;
+    private readonly double _step;
+    private TablePosition _position;
+    private int _index;
+
+    public PitchShifter(double pitch, double timesliceMs, double crossfadeMs, int rate)
+    {
+        double cutdup = Math.Abs((pitch - 1.0) * timesliceMs);
+        double slice = Math.Max(timesliceMs, 1.1 * cutdup);
+        double xfade = Math.Min(crossfadeMs, 0.9 * cutdup);
+        xfade = Math.Min(xfade, 0.9 * (slice - cutdup));
+        _crossfade = Q.MsToSamples(xfade, rate);
+        _cut = Q.MsToSamples(cutdup, rate);
+        _in = new float[Math.Max(1, Q.MsToSamples(slice, rate))];
+        _out = new float[Math.Max(1, Q.MsToSamples(slice * pitch, rate))];
+        _expand = pitch > 1.0;
+        _step = pitch;
+        _position = new TablePosition(_out.Length, _step, oneShot: true);
+    }
+
+    public float Process(float x)
+    {
+        _in[_index++] = x;
+        int i = _position.Next();
+        float y = i < _out.Length ? _out[i] : 0f;
+        if (_index >= _in.Length)
+        {
+            _index = 0;
+            _position = new TablePosition(_out.Length, _step, oneShot: true);
+            if (_expand)
+            {
+                TimeExpand();
+            }
+            else
+            {
+                TimeCompress();
+            }
+        }
+
+        return y;
+    }
+
+    private float Fade(float fadeIn, float fadeOut, int position) => fadeOut + ((fadeIn - fadeOut) * position / _crossfade);
+
+    /// <summary>Repeat the last <c>cut</c> samples; the end of the slice crossfades into the start of the repeat.</summary>
+    private void TimeExpand()
+    {
+        int cin = _in.Length;
+        int last = cin - 1;
+        int m = cin - _cut;
+        int p = m - _crossfade;
+        int q = cin - _crossfade;
+        Array.Copy(_in, _out, Math.Min(Math.Max(q, 0), _out.Length));
+        for (int i = Math.Max(q, 0), j = p; i <= last && i < _out.Length; i++, j++)
+        {
+            _out[i] = j >= 0 ? Fade(_in[j], _in[i], i - q) : _in[i];
+        }
+
+        for (int i = Math.Max(m, 0), j = last + 1; i <= last && j < _out.Length; i++, j++)
+        {
+            _out[j] = _in[i];
+        }
+    }
+
+    /// <summary>Drop the last <c>cut</c> samples; the part before the cut crossfades into the end of the slice.</summary>
+    private void TimeCompress()
+    {
+        int cin = _in.Length;
+        int m = cin - _cut;
+        int p = cin - _crossfade;
+        int q = m - _crossfade;
+        Array.Copy(_in, _out, Math.Min(Math.Max(q, 0), _out.Length));
+        for (int i = Math.Max(q, 0), j = p + (Math.Max(q, 0) - q); i < m && i < _out.Length; i++, j++)
+        {
+            _out[i] = Fade(_in[j], _in[i], i - q);
+        }
+    }
 }

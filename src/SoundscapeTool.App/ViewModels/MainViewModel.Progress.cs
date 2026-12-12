@@ -22,6 +22,23 @@ public sealed partial class MainViewModel
     /// <summary>The progress file chosen with Save progress as / Open progress; autosave writes there.</summary>
     public string? ProgressPath { get; private set; }
 
+    /// <summary>A .ssp passed on the command line (opened from Explorer): loaded instead of offering the autosave.</summary>
+    public string? StartupProgressPath { get; private set; }
+
+    /// <summary>Makes double-clicking a .ssp in Explorer open it in this copy of the application.</summary>
+    [RelayCommand]
+    private async Task AssociateProgressFiles()
+    {
+        string? exe = Environment.ProcessPath;
+        if (exe is null || !FileAssociation.RegisterProgressFiles(exe))
+        {
+            await Dialogs.ShowMessageAsync("Open .ssp files with Soundscape Tool", "This only works on Windows.");
+            return;
+        }
+
+        StatusText = $".ssp files now open with {exe}";
+    }
+
     /// <summary>The whole session as a progress state, and the Audio editor's sound (null when none is open).</summary>
     public ProgressState CaptureProgress(out AudioClip? clip)
     {
@@ -104,6 +121,66 @@ public sealed partial class MainViewModel
         StatusText = $"Progress restored from {Path.GetFileName(path)} (saved {state.SavedAt:g}).";
         return true;
     }
+
+    /// <summary>Files from launch arguments chosen before the window was shown (opened by <see cref="OpenLaunchFilesAsync"/>).</summary>
+    public IReadOnlyList<LaunchItem> StartupFiles { get; private set; } = Array.Empty<LaunchItem>();
+
+    /// <summary>
+    /// Opens files given on the command line, forwarded by a second instance, or dropped on the window: scripts as documents, the
+    /// first sound in the Audio editor, a progress file as the session (after asking about unsaved work when <paramref name="confirm"/>).
+    /// Missing and unsupported files are reported, never silently skipped. Returns the problems.
+    /// </summary>
+    public async Task<IReadOnlyList<string>> OpenLaunchFilesAsync(IReadOnlyList<LaunchItem> items, bool confirm = true)
+    {
+        var problems = items.Where(i => i.Problem is not null).Select(i => i.Problem!).ToList();
+        var progress = items.Where(i => i.Kind == LaunchKind.Progress).ToList();
+        if (progress.Count > 0)
+        {
+            if (progress.Count > 1)
+            {
+                problems.Add($"Only one progress file can be open: {Path.GetFileName(progress[0].Path)} was opened, the others were not.");
+            }
+
+            if (!confirm || await ConfirmExitAsync())
+            {
+                await LoadProgressAsync(progress[0].Path);
+            }
+        }
+
+        DocumentItem? first = null;
+        foreach (var script in items.Where(i => i.Kind == LaunchKind.Script))
+        {
+            first ??= OpenPath(script.Path, select: false);
+        }
+
+        if (first is not null)
+        {
+            SelectFirstSoundscape(first);
+        }
+
+        var audio = items.Where(i => i.Kind == LaunchKind.Audio).ToList();
+        if (audio.Count > 0)
+        {
+            if (audio.Count > 1)
+            {
+                problems.Add($"The Audio editor holds one sound: {Path.GetFileName(audio[0].Path)} was opened, the others were not.");
+            }
+
+            await AudioEditor.OpenFileAsync(audio[0].Path);
+            LeftTab = AudioEditorTabIndex;
+        }
+
+        if (problems.Count > 0)
+        {
+            StatusText = problems[0];
+            await Dialogs.ShowMessageAsync("Some files were not opened", string.Join(Environment.NewLine, problems));
+        }
+
+        return problems;
+    }
+
+    /// <summary>Index of the Audio editor in the left tabs.</summary>
+    public const int AudioEditorTabIndex = 2;
 
     [RelayCommand]
     private async Task OpenProgress()

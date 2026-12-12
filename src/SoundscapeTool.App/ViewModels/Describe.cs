@@ -247,7 +247,11 @@ public static class Describe
         return $" · {EngineNumbers.Format(Math.Round(s.Distance))} u ({s.Distance / 12:0.#} ft) · distance {loss}" + Wet(s);
     }
 
-    private static string Wet(SoundscapeTool.Preview.ActiveSound s) => s.Wet > 0 ? $" · room {s.Wet:P0}" : string.Empty;
+    private static string Wet(SoundscapeTool.Preview.ActiveSound s) => (s.Wet > 0 ? $" · room {s.Wet:P0}" : string.Empty) + Mix(s);
+
+    /// <summary>The soundmixers.txt group whose volume the current mixer applies to this sound.</summary>
+    private static string Mix(SoundscapeTool.Preview.ActiveSound s) =>
+        s.MixGroup is { } g ? $" · mix group {g} ×{s.MixVolume:0.##}" : s.MixVolume != 1 ? $" · mixer ×{s.MixVolume:0.##}" : string.Empty;
 
     public static string Dsp(string? v)
     {

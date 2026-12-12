@@ -13,8 +13,7 @@ Contributions are accepted under the project licence, the GNU AGPL version 3 or 
   entries. The corpus round-trip tests in `tests/SoundscapeTool.Tests/KeyValues` must stay green.
 - **Keep layers apart.** No UI types outside `SoundscapeTool.App`. No audio code in the model. No file system
   access in the parser.
-- **Do not copy code or assets** from proprietary tools or from engine source code,
-  including the `nillerusr/source-engine` repository the project reads as a behaviour reference. Re-implement the
+- **Do not copy code or assets** from proprietary tools or from engine source code. Re-implement the
   behaviour in your own code and describe it in the docs.
 - Don't block the UI thread. Long work (indexing, decoding, searching) runs on worker threads.
 

@@ -53,7 +53,8 @@ public partial class MainWindow : Window, IDialogs
         </SyntaxDefinition>
         """;
 
-    private static readonly DataFormat<string> WaveFormat = DataFormat.CreateStringApplicationFormat("SoundscapeToolWave");
+    /// <summary>A game sound path (relative to sound/) dragged from the Asset Browser; the Effects Studio accepts it too.</summary>
+    public static readonly DataFormat<string> WaveFormat = DataFormat.CreateStringApplicationFormat("SoundscapeToolWave");
 
     private bool _closeConfirmed;
     private EditorView? _shownView;
@@ -146,8 +147,9 @@ public partial class MainWindow : Window, IDialogs
 
     private void ApplyLayout()
     {
-        if (Vm is not { } vm)
+        if (Vm is not { } vm || _inAudioEditorSession)
         {
+            // The session owns the tracks; leaving it restores them from these same settings.
             return;
         }
 
@@ -167,11 +169,13 @@ public partial class MainWindow : Window, IDialogs
             return;
         }
 
-        SetTrack(BodyGrid.ColumnDefinitions[0], vm.ShowLeft, vm.Settings.LeftPanelWidth, w => vm.Settings.LeftPanelWidth = w);
-        SetTrack(BodyGrid.ColumnDefinitions[4], vm.ShowRight, vm.Settings.RightPanelWidth, w => vm.Settings.RightPanelWidth = w);
+        SetTrack(BodyGrid.ColumnDefinitions[0], vm.ShowLeft, vm.Settings.LeftPanelWidth, LeftPanelMin, w => vm.Settings.LeftPanelWidth = w);
+        SetTrack(BodyGrid.ColumnDefinitions[4], vm.ShowRight, vm.Settings.RightPanelWidth, RightPanelMin, w => vm.Settings.RightPanelWidth = w);
+        BodyGrid.ColumnDefinitions[2].MinWidth = EditorMin;
         BodyGrid.ColumnDefinitions[1].Width = new GridLength(vm.ShowLeft ? 6 : 0);
         BodyGrid.ColumnDefinitions[3].Width = new GridLength(vm.ShowRight ? 6 : 0);
         var bottom = CenterGrid.RowDefinitions[2];
+        bottom.MinHeight = vm.ShowBottom ? BottomPanelMin : 0;
         if (vm.ShowBottom)
         {
             if (bottom.Height.Value < 1)
@@ -192,8 +196,12 @@ public partial class MainWindow : Window, IDialogs
         CenterGrid.RowDefinitions[1].Height = new GridLength(vm.ShowBottom ? 6 : 0);
     }
 
-    private static void SetTrack(ColumnDefinition column, bool visible, double size, Action<double> remember)
+    // Below these the panels' own controls no longer fit and the splitters stop there.
+    private const double LeftPanelMin = 200, RightPanelMin = 260, EditorMin = 360, BottomPanelMin = 170;
+
+    private static void SetTrack(ColumnDefinition column, bool visible, double size, double minimum, Action<double> remember)
     {
+        column.MinWidth = visible ? minimum : 0;
         if (visible)
         {
             if (column.Width.Value < 1)
@@ -299,6 +307,59 @@ public partial class MainWindow : Window, IDialogs
 
     public void ShowAudioEditor() => LeftTabs.SelectedIndex = AudioEditorTab;
 
+    /// <summary>The preview's toolbar wraps to many lines in a narrow panel: it scrolls there, so the status and the timeline stay in view.</summary>
+    private void OnPreviewPaneResized(object? sender, SizeChangedEventArgs e) => PreviewTools.MaxHeight = Math.Max(68, e.NewSize.Height - 95);
+
+    private SpatialPreviewWindow? _spatial;
+
+    /// <summary>Opens the Spatial Preview (one window) and makes it the preview's listener.</summary>
+    private void OnOpenSpatialPreview(object? sender, RoutedEventArgs e)
+    {
+        if (Vm is not { } vm)
+        {
+            return;
+        }
+
+        if (_spatial is null)
+        {
+            vm.Preview.Spatial.RefreshRules();
+            vm.Preview.Spatial.UseInPreviewCommand.Execute(null);
+            _spatial = new SpatialPreviewWindow { DataContext = vm.Preview.Spatial };
+            _spatial.Closed += (_, _) => _spatial = null;
+            _spatial.Show(this);
+        }
+        else
+        {
+            _spatial.Activate();
+        }
+    }
+
+    private EffectsStudioWindow? _effectsStudio;
+
+    /// <summary>Opens the Effects Studio (one window, brought to the front when already open).</summary>
+    private void OnOpenEffectsStudio(object? sender, RoutedEventArgs e)
+    {
+        if (Vm is not { } vm)
+        {
+            return;
+        }
+
+        if (_effectsStudio is null)
+        {
+            _effectsStudio = new EffectsStudioWindow { DataContext = vm.AudioEditor.Studio };
+            _effectsStudio.Closed += (_, _) =>
+            {
+                vm.AudioEditor.Stop();
+                _effectsStudio = null;
+            };
+            _effectsStudio.Show(this);
+        }
+        else
+        {
+            _effectsStudio.Activate();
+        }
+    }
+
     private const int AudioEditorTab = 2;
     private bool _inAudioEditorSession;
 
@@ -340,6 +401,9 @@ public partial class MainWindow : Window, IDialogs
             columns[2].Width = new GridLength(0);
             columns[3].Width = new GridLength(0);
             columns[4].Width = new GridLength(0);
+            // Without this the editor and properties kept their minimum widths and were drawn squeezed beside the audio editor.
+            columns[2].MinWidth = 0;
+            columns[4].MinWidth = 0;
         }
         else if (_inAudioEditorSession)
         {
@@ -394,6 +458,7 @@ public partial class MainWindow : Window, IDialogs
             (false, false, Key.Delete) => ed.DeleteCommand,
             (true, false, Key.T) => ed.TrimCommand,
             (true, false, Key.I) => ed.SplitCommand,
+            (true, false, Key.D) => ed.DuplicateSelectionCommand,
             (true, false, Key.L) => ed.SilenceSelectionCommand,
             (true, false, Key.B) => ed.AddAsSoundCommand,
             (true, true, Key.B) => ed.AddAsLoopCommand,
@@ -457,6 +522,14 @@ public partial class MainWindow : Window, IDialogs
             return;
         }
 
+        // The button was released without a drag (a click): forget it, or merely hovering later would start a drag.
+        if (!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed)
+        {
+            _dragStart = null;
+            _dragItem = null;
+            return;
+        }
+
         var p = e.GetPosition(this);
         if (Math.Abs(p.X - start.X) + Math.Abs(p.Y - start.Y) < 8)
         {
@@ -478,25 +551,25 @@ public partial class MainWindow : Window, IDialogs
 
     private void OnDragOver(object? sender, DragEventArgs e)
     {
-        bool audio = FindDropTarget(e.Source) is AudioDropTarget;
-        e.DragEffects = (e.DataTransfer.Contains(WaveFormat) && FindDropTarget(e.Source) is not null) || (audio && e.DataTransfer.Contains(DataFormat.File))
+        // Files from Explorer can land anywhere: sounds on the Audio editor's drop zone, .ssp and scripts on the whole window.
+        e.DragEffects = (e.DataTransfer.Contains(WaveFormat) && FindDropTarget(e.Source) is not null) || e.DataTransfer.Contains(DataFormat.File)
             ? DragDropEffects.Copy : DragDropEffects.None;
     }
 
     private void OnDrop(object? sender, DragEventArgs e)
     {
         _dragStart = null;
-        if (Vm is { } main && FindDropTarget(e.Source) is AudioDropTarget)
+        var files = e.DataTransfer.TryGetFiles()?.Select(f => f.TryGetLocalPath()).OfType<string>().ToList() ?? new List<string>();
+        if (Vm is { } main && FindDropTarget(e.Source) is AudioDropTarget && e.DataTransfer.TryGetValue(WaveFormat) is { } soundPath)
         {
-            if (e.DataTransfer.TryGetValue(WaveFormat) is { } soundPath)
-            {
-                _ = main.AudioEditor.OpenGameSoundAsync(soundPath);
-            }
-            else if (e.DataTransfer.TryGetFiles()?.Select(f => f.TryGetLocalPath()).FirstOrDefault(p => p is not null) is { } file)
-            {
-                _ = main.AudioEditor.OpenFileAsync(file);
-            }
+            _ = main.AudioEditor.OpenGameSoundAsync(soundPath);
+            return;
+        }
 
+        if (Vm is { } opener && files.Count > 0)
+        {
+            // Same rules as the command line: scripts open as documents, a sound goes to the Audio editor, an .ssp replaces the session.
+            _ = opener.OpenLaunchFilesAsync(LaunchArguments.Classify(files));
             return;
         }
 
@@ -617,7 +690,7 @@ public partial class MainWindow : Window, IDialogs
 
     private async void OnAbout(object? sender, RoutedEventArgs e) =>
         await ShowMessageAsync("About Soundscape Tool",
-            "Soundscape Tool 0.1 — a free, open-source editor for Source Engine soundscapes.\n\n" +
+            $"Soundscape Tool {UpdateService.CurrentVersion} — a free, open-source editor for Source Engine soundscapes.\n\n" +
             "Edits soundscape scripts without losing comments, duplicate keys or unknown entries; finds the sounds in your games " +
             "(folders, VPK and GMA); previews soundscapes with a local simulation of the engine's soundscape rules.\n\n" +
             "Built with Avalonia, AvaloniaEdit, NAudio, NLayer and CommunityToolkit.Mvvm (MIT). Not affiliated with Valve.\n\n" +

@@ -4,13 +4,15 @@
   packs the portable zip and, when Inno Setup 6 is installed, the installer.
 
 .EXAMPLE
-  ./build/publish.ps1 -Version 1.0.0
+  ./build/publish.ps1 -Version 1.1.3
   ./build/publish.ps1 -SkipTests -Runtime win-arm64
+  ./build/publish.ps1 -AllowDirty   # local test build from uncommitted changes (never publish it)
 #>
 param(
-    [string]$Version = "1.0.0",
+    [string]$Version = "1.1.3",
     [string]$Runtime = "win-x64",
-    [switch]$SkipTests
+    [switch]$SkipTests,
+    [switch]$AllowDirty
 )
 
 $ErrorActionPreference = "Stop"
@@ -18,6 +20,11 @@ $root = Split-Path -Parent $PSScriptRoot
 $artifacts = Join-Path $root "artifacts"
 $publish = Join-Path $artifacts "publish-$Runtime"
 Set-Location $root
+
+# A release must be exactly one commit: the version metadata names HEAD, so uncommitted changes would ship unrecorded.
+if (-not $AllowDirty -and (git status --porcelain)) {
+    throw "The working tree has uncommitted changes. Commit them first, or pass -AllowDirty for a local test build."
+}
 
 if (-not $SkipTests) {
     dotnet test SoundscapeTool.sln -c Release --nologo

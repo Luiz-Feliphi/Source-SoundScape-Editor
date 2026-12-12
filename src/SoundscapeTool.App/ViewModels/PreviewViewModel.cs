@@ -72,8 +72,8 @@ public sealed partial class PreviewViewModel : ObservableObject, IDisposable
 {
     public const string ModeDescription =
         "Local simulation of the engine's soundscape rules (C_SoundscapeSystem): timing, random choices, fades, volume, pitch, " +
-        "sound levels and 4-speaker panning as in the Source code. Room and player DSP are rendered from the game's dsp_presets.txt (see \"Game state\" for what is not ported); sound mixer groups are tracked but not applied. Not simulated: occlusion, Doppler, " +
-        "and the real entity positions of your map. This is not the game playing the sound.";
+        "sound levels and 4-speaker panning as in the Source code. Room and player DSP are rendered from the game's dsp_presets.txt (see \"Game state\" for what is not ported); sound mixer groups and their ducking are applied from the game's soundmixers.txt. Occlusion, dsp_spatial wall delays and the dsp 1 automatic room " +
+        "are traced only when a map (.bsp) is loaded with \"Map…\". Not simulated: Doppler and the real entity positions of your map. This is not the game playing the sound.";
 
     private readonly MainViewModel _main;
     private readonly AudioService _audio;
@@ -118,6 +118,76 @@ public sealed partial class PreviewViewModel : ObservableObject, IDisposable
     [ObservableProperty]
     private double _pitchScale = 1.0;
 
+    /// <summary>The listener is underwater: the game's dsp_water preset runs over the whole mix (before dsp_player).</summary>
+    [ObservableProperty]
+    private bool _underwater;
+
+    partial void OnUnderwaterChanged(bool value)
+    {
+        if (_main.Audio.Dsp is { } dsp)
+        {
+            dsp.Underwater = value;
+        }
+
+        if (value && !_main.Audio.HasDspPresets)
+        {
+            Status = "Underwater is not heard: the active game has no dsp_presets.txt, so dsp_water cannot be rendered.";
+        }
+
+        SyncUnderwaterAmbience();
+    }
+
+    // Player.AmbientUnderWater plays while the listener is underwater and the preview runs, as the client does in game.
+    private void SyncUnderwaterAmbience()
+    {
+        if (!_main.Audio.SetUnderwaterAmbience(Underwater && IsPlaying) && Underwater && IsPlaying)
+        {
+            Status = _main.Audio.UnderwaterSound is null
+                ? "The active game's sound scripts define no Player.AmbientUnderWater: only dsp_water is heard."
+                : $"Player.AmbientUnderWater could not be played: {_main.Audio.UnderwaterSound.Wave} was not found.";
+        }
+    }
+
+    /// <summary>The <c>dsp_water</c> console variable (game default 14): the preset run over the whole mix while underwater.</summary>
+    [ObservableProperty]
+    private int _waterPreset = 14;
+
+    partial void OnWaterPresetChanged(int value)
+    {
+        if (_main.Audio.Dsp is { } dsp)
+        {
+            dsp.WaterPreset = value;
+        }
+    }
+
+    /// <summary>
+    /// With a map loaded, Underwater follows the listener as in the game: <c>AudioStateIsUnderwater</c> tests the view point
+    /// against <c>MASK_WATER</c> (water, slime or a moveable water volume).
+    /// </summary>
+    private void FollowMapWater()
+    {
+        if (_map is not null)
+        {
+            Underwater = (_map.Map.PointContents(new((float)ListenerX, (float)ListenerY, (float)ListenerZ)) & SoundscapeTool.SourceFs.Maps.BspMap.MaskWater) != 0;
+        }
+    }
+
+    /// <summary>The <c>dsp_facingaway</c> console variable (game default 0): the preset run on directional (<c>&lt;</c>) sounds that face away.</summary>
+    [ObservableProperty]
+    private int _facingAway;
+
+    partial void OnFacingAwayChanged(int value)
+    {
+        if (_main.Audio.Dsp is { } dsp)
+        {
+            dsp.FacingAwayPreset = value;
+        }
+    }
+
+    /// <summary>Optional whole number: with it, every Play repeats the same random choices (replayable runs).</summary>
+    [ObservableProperty]
+    private string _seed = string.Empty;
+
     [ObservableProperty]
     private bool _liveUpdate;
 
@@ -147,6 +217,7 @@ public sealed partial class PreviewViewModel : ObservableObject, IDisposable
             new ListenerPreset("only", "Only one position", "Only the chosen position is set; sounds at other positions are silent."),
             new ListenerPreset("none", "No positions", "No position is set: only ambient sounds play."),
             new ListenerPreset("flat", "Flat mix", "Every sound centred at full level: hear the material without distance or panning."),
+            new ListenerPreset(SpatialPresetId, "Spatial map", "Positions 0–7 and the listener where you put them on the Spatial Preview map (each position can be unset there)."),
         };
         _selectedPreset = Presets.FirstOrDefault(p => p.Id == settings.ListenerPreset) ?? Presets[0];
         Profiles = new[] { new ProfileChoice("Auto (from game)", null, "Uses the profile of the active game's folder: garrysmod → Garry's Mod, portal2/csgo/left4dead → engine source, anything else → Source 2013.") }
@@ -159,6 +230,21 @@ public sealed partial class PreviewViewModel : ObservableObject, IDisposable
         _followSelection = settings.FollowSelection;
         _audio.MasterVolume = (float)_masterVolume;
         _timer = new DispatcherTimer(TimeSpan.FromMilliseconds(50), DispatcherPriority.Background, (_, _) => Poll());
+        Spatial = new SpatialPreviewViewModel(main, this);
+    }
+
+    public const string SpatialPresetId = "spatial";
+
+    /// <summary>The Spatial Preview map; with the "Spatial map" setup it is the listener of the preview.</summary>
+    public SpatialPreviewViewModel Spatial { get; }
+
+    /// <summary>An emitter moved (or was set/unset on the map): the running preview follows.</summary>
+    public void OnSpatialMapChanged(bool layout)
+    {
+        if (SelectedPreset.Id == SpatialPresetId)
+        {
+            RestartIfPlaying();
+        }
     }
 
     public IReadOnlyList<ListenerPreset> Presets { get; }
@@ -189,11 +275,195 @@ public sealed partial class PreviewViewModel : ObservableObject, IDisposable
 
     public string ProfileInfo => (ActiveProfile.Verified ? "verified · " : "not verified · ") + ActiveProfile.Name;
 
-    public bool ShowListenerOrigin => ActiveProfile.OriginKey;
+    public bool ShowListenerOrigin => ActiveProfile.OriginKey || SelectedPreset.Id == SpatialPresetId || HasMap;
+
+    private MapAcoustics? _map;
+
+    /// <summary>The loaded map's file name, or empty: with a map the preview traces occlusion, dsp_spatial walls and the dsp 1 room.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasMap), nameof(ShowListenerOrigin))]
+    private string _mapName = string.Empty;
+
+    public bool HasMap => MapName.Length > 0;
+
+    [RelayCommand]
+    private async Task LoadMapAsync()
+    {
+        string? maps = _main.Game.Active is { } g ? Path.Combine(g.ModDirectory, "maps") : null;
+        var files = await _main.Dialogs.OpenFilesAsync("Open a map (.bsp) for occlusion and room DSP", allowMultiple: false,
+            startingFolder: maps is not null && Directory.Exists(maps) ? maps : null);
+        if (files.Count == 0)
+        {
+            return;
+        }
+
+        Status = "Loading map " + Path.GetFileName(files[0]) + "…";
+        MapAcoustics map;
+        System.Numerics.Vector3? spawn;
+        try
+        {
+            (map, spawn) = await Task.Run(() => LoadMap(files[0]));
+        }
+        catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException)
+        {
+            Status = "Map not loaded.";
+            await _main.Dialogs.ShowMessageAsync("Map", $"Could not load {Path.GetFileName(files[0])}: {ex.Message}");
+            return;
+        }
+
+        _map = map;
+        MapName = map.Name;
+        PushGeometry();
+        FollowMapWater();
+        if (MoveToSoundscape(_main.SelectedSoundscape?.Soundscape?.Name))
+        {
+            Status = $"Map {map.Name}: {map.Map.BrushCount} brushes · listener at the env_soundscape of {_main.SelectedSoundscape!.Soundscape.Name}";
+            return;
+        }
+
+        if (spawn is { } s)
+        {
+            // Eye height of a standing player (VEC_VIEW, 64 units above the origin of info_player_start).
+            ListenerX = s.X;
+            ListenerY = s.Y;
+            ListenerZ = s.Z + 64;
+        }
+
+        Status = $"Map {map.Name}: {map.Map.BrushCount} brushes" + (spawn is null ? " · set the listener position" : " · listener at the player start");
+    }
+
+    [RelayCommand]
+    private void UnloadMap()
+    {
+        _map = null;
+        MapName = string.Empty;
+        PushGeometry();
+    }
+
+    /// <summary>What the preview traces: the loaded map or, with the "Spatial map" setup, the walls drawn on it.</summary>
+    private MapAcoustics? Geometry => _map ?? (SelectedPreset.Id == SpatialPresetId ? Spatial.Acoustics : null);
+
+    /// <summary>Hands the geometry to the running preview; drawn walls can also force <c>dsp_room 1</c>.</summary>
+    public void PushGeometry()
+    {
+        if (_audio.Engine is { } engine)
+        {
+            engine.SetMap(Geometry);
+            engine.ForceAutomaticRoom(_map is null && Geometry is not null && Spatial.AutomaticRoom, Spatial.OwnDspOutdoors);
+        }
+    }
+
+    /// <summary>Reads the BSP and resolves every material's audio reflectivity now, so the audio thread never touches the disk.</summary>
+    private (MapAcoustics Map, System.Numerics.Vector3? Spawn) LoadMap(string path)
+    {
+        var bsp = SoundscapeTool.SourceFs.Maps.BspMap.Load(path);
+        using var fs = _main.Game.Active is { } game ? SoundscapeTool.SourceFs.GameFileSystem.FromGameInfo(game.LoadGameInfo()) : null;
+        var texts = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
+        string? Read(string p)
+        {
+            if (!texts.TryGetValue(p, out var text))
+            {
+                if (bsp.ReadPacked(p) is { } packed)
+                {
+                    text = System.Text.Encoding.UTF8.GetString(packed);
+                }
+                else if (fs?.Find(p) is { } file)
+                {
+                    using var reader = new StreamReader(file.Open());
+                    text = reader.ReadToEnd();
+                }
+
+                texts[p] = text;
+            }
+
+            return text;
+        }
+
+        var surfaces = new SoundscapeTool.SourceFs.Maps.SurfaceAcoustics(Read, SoundscapeTool.SourceFs.Maps.SurfaceProperties.Load(Read));
+        foreach (var material in bsp.Materials)
+        {
+            surfaces.Reflectivity(material);
+        }
+
+        return (new MapAcoustics(bsp, Path.GetFileNameWithoutExtension(path), surfaces), SpawnPoint(bsp.Entities));
+    }
+
+    /// <summary>The origin of the first <c>info_player_start</c> (or other player spawn) in a BSP's entity lump, or null.</summary>
+    public static System.Numerics.Vector3? SpawnPoint(string entities)
+    {
+        System.Numerics.Vector3? fallback = null;
+        foreach (var (cls, _, origin) in EntityOrigins(entities))
+        {
+            if (cls.Equals("info_player_start", StringComparison.OrdinalIgnoreCase))
+            {
+                return origin;
+            }
+
+            if (cls.StartsWith("info_player_", StringComparison.OrdinalIgnoreCase))
+            {
+                fallback ??= origin;
+            }
+        }
+
+        return fallback;
+    }
+
+    /// <summary>
+    /// The origin of the first env_soundscape (or _triggerable / _proxy) whose "soundscape" key names this soundscape, or
+    /// null: where a player stands to hear it in that map.
+    /// </summary>
+    public static System.Numerics.Vector3? SoundscapeOrigin(string entities, string soundscape)
+    {
+        foreach (var (cls, block, origin) in EntityOrigins(entities))
+        {
+            if (cls.StartsWith("env_soundscape", StringComparison.OrdinalIgnoreCase)
+                && string.Equals(KeyValue(block, "soundscape"), soundscape, StringComparison.OrdinalIgnoreCase))
+            {
+                return origin;
+            }
+        }
+
+        return null;
+    }
+
+    private static string KeyValue(string block, string key) =>
+        System.Text.RegularExpressions.Regex.Match(block, $"\"{key}\"\\s+\"([^\"]*)\"", System.Text.RegularExpressions.RegexOptions.IgnoreCase).Groups[1].Value;
+
+    /// <summary>Every entity of a BSP entity lump that has a valid origin: its classname, its text and the origin.</summary>
+    private static IEnumerable<(string Class, string Block, System.Numerics.Vector3 Origin)> EntityOrigins(string entities)
+    {
+        var inv = System.Globalization.CultureInfo.InvariantCulture;
+        const System.Globalization.NumberStyles num = System.Globalization.NumberStyles.Float;
+        foreach (System.Text.RegularExpressions.Match match in System.Text.RegularExpressions.Regex.Matches(entities, @"\{[^{}]*\}"))
+        {
+            string block = match.Value;
+            var origin = KeyValue(block, "origin").Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            if (origin.Length == 3 && float.TryParse(origin[0], num, inv, out float x) && float.TryParse(origin[1], num, inv, out float y)
+                && float.TryParse(origin[2], num, inv, out float z))
+            {
+                yield return (KeyValue(block, "classname"), block, new(x, y, z));
+            }
+        }
+    }
+
+    /// <summary>With a map loaded, puts the listener where the map's env_soundscape for this soundscape stands. False if there is none.</summary>
+    private bool MoveToSoundscape(string? soundscape)
+    {
+        if (_map is null || soundscape is null || SoundscapeOrigin(_map.Map.Entities, soundscape) is not { } at)
+        {
+            return false;
+        }
+
+        ListenerX = at.X;
+        ListenerY = at.Y;
+        ListenerZ = at.Z;
+        return true;
+    }
 
     /// <summary>The game or the choice changed: everything that depends on the profile follows.</summary>
     public void OnProfileChanged()
     {
+        Spatial.OnGameChanged();
         OnPropertyChanged(nameof(ActiveProfile));
         OnPropertyChanged(nameof(ProfileInfo));
         OnPropertyChanged(nameof(ShowListenerOrigin));
@@ -210,11 +480,23 @@ public sealed partial class PreviewViewModel : ObservableObject, IDisposable
         }
     }
 
-    partial void OnListenerXChanged(double value) => RestartIfPlaying();
+    partial void OnListenerXChanged(double value)
+    {
+        FollowMapWater();
+        RestartIfPlaying();
+    }
 
-    partial void OnListenerYChanged(double value) => RestartIfPlaying();
+    partial void OnListenerYChanged(double value)
+    {
+        FollowMapWater();
+        RestartIfPlaying();
+    }
 
-    partial void OnListenerZChanged(double value) => RestartIfPlaying();
+    partial void OnListenerZChanged(double value)
+    {
+        FollowMapWater();
+        RestartIfPlaying();
+    }
 
     partial void OnListenerYawChanged(double value) => RestartIfPlaying();
 
@@ -241,6 +523,7 @@ public sealed partial class PreviewViewModel : ObservableObject, IDisposable
         "only" => ListenerSetup.OnlyPosition(OnlyPosition, Distance),
         "none" => ListenerSetup.NoPositions(),
         "flat" => ListenerSetup.Flat(),
+        SpatialPresetId => ListenerSetup.Custom("Spatial map", Spatial.Slots()),
         _ => ListenerSetup.ConsoleCommand(Distance / Math.Sqrt(2)),
     }).At(new System.Numerics.Vector3((float)ListenerX, (float)ListenerY, (float)ListenerZ), ListenerYaw);
 
@@ -250,6 +533,13 @@ public sealed partial class PreviewViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(DistanceInfo));
         OnPropertyChanged(nameof(ShowOnlyPosition));
         _main.Settings.ListenerPreset = value.Id;
+        OnPropertyChanged(nameof(ShowListenerOrigin));
+        Spatial?.Recompute();
+        if (Spatial?.Acoustics is not null)
+        {
+            PushGeometry();
+        }
+
         RestartIfPlaying();
     }
 
@@ -273,6 +563,38 @@ public sealed partial class PreviewViewModel : ObservableObject, IDisposable
     }
 
     partial void OnPitchScaleChanged(double value) => Engine()?.SetPitchScale(value);
+
+    // ---- Native engine preview: the running game plays the soundscape itself -------------------------------------
+
+    /// <summary>Asks a running Source game (a local map) to reload its soundscape scripts and play the selected soundscape.</summary>
+    [RelayCommand]
+    private void PlayInGame()
+    {
+        if (_main.SelectedSoundscape is not { } selected)
+        {
+            Status = "In game: select a soundscape first.";
+            return;
+        }
+
+        string note = _main.ActiveDocument?.Document.IsDirty == true ? " The file has unsaved changes: the game reads the saved file." : string.Empty;
+        SendToGame(GameConsole.PlayCommands(selected.Name), $"In game: asked to play \"{selected.Name}\".{note} The game must have the script in its scripts folder and manifest, and run a local map (sv_cheats).");
+    }
+
+    [RelayCommand]
+    private void StopInGame() => SendToGame(GameConsole.StopCommands, "In game: asked to stop the soundscape.");
+
+    private void SendToGame(string commands, string done)
+    {
+        var windows = GameConsole.FindWindows();
+        if (windows.Count == 0)
+        {
+            Status = "In game: no running Source game window was found (start the game and load a map).";
+            return;
+        }
+
+        var target = windows[0];
+        Status = GameConsole.Send(target, commands) ? $"{done} ({target.Title})" : $"In game: \"{target.Title}\" did not accept the commands.";
+    }
 
     partial void OnLiveUpdateChanged(bool value) => _main.Settings.LiveUpdate = value;
 
@@ -321,8 +643,18 @@ public sealed partial class PreviewViewModel : ObservableObject, IDisposable
         _audio.Pause(); // otherwise the device keeps pulling silent samples, and the mixer clock keeps ticking
         IsPlaying = false;
         IsPaused = false;
+        SyncUnderwaterAmbience();
         _timer.Stop();
         Poll();
+
+        // The paused device has not run the stop yet: the snapshot still lists the sounds.
+        Spatial.Update(null);
+        foreach (var rule in _main.Rules)
+        {
+            rule.IsActive = false;
+            rule.Level = 0;
+        }
+
         ActiveSounds.Clear();
         _activeById.Clear();
         Upcoming.Clear();
@@ -409,7 +741,20 @@ public sealed partial class PreviewViewModel : ObservableObject, IDisposable
         }
 
         engine.SetPitchScale(PitchScale);
+        if (_main.Audio.Dsp is { } bus)
+        {
+            bus.Underwater = Underwater;
+            bus.WaterPreset = WaterPreset;
+            bus.FacingAwayPreset = FacingAway;
+        }
+
+        engine.Seed = int.TryParse(Seed, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out int seed) ? seed : null;
         engine.Profile = ActiveProfile;
+        if (engine.Map != Geometry)
+        {
+            PushGeometry();
+        }
+
         if (fresh)
         {
             engine.Restart(program, listener);
@@ -422,15 +767,17 @@ public sealed partial class PreviewViewModel : ObservableObject, IDisposable
         _audio.Resume();
         IsPlaying = true;
         IsPaused = false;
+        SyncUnderwaterAmbience();
         PlayingName = soundscape.Name;
         int missing = loaded.Count(r => !r.Ok);
-        Status = $"Playing {soundscape.Name} · {listener.Name} · {ActiveProfile.Name}" + (missing > 0 ? $" · {missing} file(s) could not be loaded (see log)" : string.Empty);
+        Status = $"Playing {soundscape.Name} · {listener.Name}{(_map is null && Geometry is not null ? " with drawn walls" : string.Empty)} · {ActiveProfile.Name}" + (missing > 0 ? $" · {missing} file(s) could not be loaded (see log)" : string.Empty);
         _timer.Start();
     }
 
     /// <summary>Called after an edit: restarts the scheduler with the new rules (the engine keeps matching loops).</summary>
     public void OnScriptEdited()
     {
+        Spatial.RefreshRules();
         if (!IsPlaying || !LiveUpdate)
         {
             return;
@@ -440,13 +787,24 @@ public sealed partial class PreviewViewModel : ObservableObject, IDisposable
         _liveTimer = new DispatcherTimer(TimeSpan.FromMilliseconds(350), DispatcherPriority.Background, (sender, args) =>
         {
             ((DispatcherTimer)sender!).Stop();
-            _ = StartAsync(_main.Library.Find(PlayingName) ?? _main.SelectedSoundscape?.Soundscape, restart: false);
+            if (IsPlaying)
+            {
+                _ = StartAsync(_main.Library.Find(PlayingName) ?? _main.SelectedSoundscape?.Soundscape, restart: false);
+            }
         });
         _liveTimer.Start();
     }
 
     public void OnSelectionChanged(Soundscape? soundscape)
     {
+        Spatial.RefreshRules();
+        if (_map is not null && soundscape is not null)
+        {
+            Status = MoveToSoundscape(soundscape.Name)
+                ? $"Listener at the env_soundscape of {soundscape.Name} in {MapName}."
+                : $"{MapName} has no env_soundscape for {soundscape.Name}; the listener stays where it is.";
+        }
+
         if (!(IsPlaying || IsPaused) || (soundscape is not null && string.Equals(soundscape.Name, PlayingName, StringComparison.OrdinalIgnoreCase)))
         {
             return;
@@ -526,6 +884,7 @@ public sealed partial class PreviewViewModel : ObservableObject, IDisposable
         }
 
         var snap = engine.Snapshot();
+        Spatial.Update(snap);
         if (snap.Time < _lastTime)
         {
             ResetTimeline();
@@ -620,7 +979,7 @@ public sealed class EventItem
         {
             PreviewEventKind.MissingFile or PreviewEventKind.UnknownSoundscape or PreviewEventKind.RecursionLimit or PreviewEventKind.EmitRejected => Palette.Error,
             PreviewEventKind.NotPlayed or PreviewEventKind.PositionUnavailable or PreviewEventKind.PitchZero or PreviewEventKind.NotSimulated => Palette.Warning,
-            PreviewEventKind.DspChanged => Palette.Nested,
+            PreviewEventKind.DspChanged or PreviewEventKind.SoundMixerChanged => Palette.Nested,
             PreviewEventKind.RandomPlayed => Palette.Random,
             PreviewEventKind.LoopStarted or PreviewEventKind.LoopReused or PreviewEventKind.LoopRestarted => Palette.Loop,
             _ => Palette.Muted,

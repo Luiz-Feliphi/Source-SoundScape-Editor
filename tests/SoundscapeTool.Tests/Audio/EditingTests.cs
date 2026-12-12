@@ -143,4 +143,63 @@ public class EditingTests
             Assert.True(padded[i].Start >= padded[i - 1].End);
         }
     }
+
+    private static AudioClip Tones(int rate, params (double From, double To, float Amp)[] parts)
+    {
+        var samples = new float[(int)(parts.Max(p => p.To) * rate) + rate];
+        var noise = new Random(1);
+        for (int i = 0; i < samples.Length; i++)
+        {
+            samples[i] = (float)((noise.NextDouble() - 0.5) * 0.002); // a -60 dB-ish floor, like a real recording
+        }
+
+        foreach (var (from, to, amp) in parts)
+        {
+            for (int i = (int)(from * rate); i < (int)(to * rate); i++)
+            {
+                samples[i] += amp * MathF.Sin(i * 2 * MathF.PI * 440 / rate);
+            }
+        }
+
+        return new AudioClip(samples, 1, rate, -1, "t", true);
+    }
+
+    [Fact]
+    public void Find_sounds_splits_sounds_that_touch_at_a_deep_dip_only_when_asked()
+    {
+        // Two loud bursts joined by a quiet (but not silent) 60 ms bridge: no silence long enough to split on.
+        const int rate = 22050;
+        var clip = Tones(rate, (0.5, 1.0, 0.5f), (1.0, 1.06, 0.03f), (1.06, 1.6, 0.5f));
+
+        Assert.Single(ClipEditing.FindSounds(clip, -40, 0.3, 0.05));
+        var split = ClipEditing.FindSounds(clip, -40, 0.3, 0.05, splitTouching: true);
+        Assert.Equal(2, split.Count);
+        Assert.InRange(split[0].End / (double)rate, 0.98, 1.08);
+        Assert.Equal(split[0].End, split[1].Start);
+    }
+
+    [Fact]
+    public void Find_sounds_does_not_chop_a_sound_that_hovers_around_the_threshold()
+    {
+        // A tremolo between -34 dB and -44 dB (peaks under the -40 dB threshold): one sound, not a string of crumbs.
+        const int rate = 22050;
+        var parts = Enumerable.Range(0, 20).Select(k => (0.5 + (k * 0.05), 0.55 + (k * 0.05), k % 2 == 0 ? 0.028f : 0.009f)).ToArray();
+        var found = ClipEditing.FindSounds(Tones(rate, parts), -40, 0.03, 0.02);
+        Assert.Single(found);
+    }
+
+    [Fact]
+    public void Find_sounds_cuts_on_zero_crossings_and_auto_threshold_sits_between_floor_and_sound()
+    {
+        const int rate = 22050;
+        var clip = Tones(rate, (0.5, 1.0, 0.5f), (2.0, 2.5, 0.05f));
+        double auto = ClipEditing.AutoThresholdDb(clip);
+        Assert.InRange(auto, -55, -30); // floor about -60 dB, loud parts about -9 dB
+        var found = ClipEditing.FindSounds(clip, auto, 0.3, 0.05);
+        Assert.Equal(2, found.Count);
+        foreach (var r in found)
+        {
+            Assert.True(Math.Abs(clip.Samples[r.Start]) < 0.02 && Math.Abs(clip.Samples[r.End - 1]) < 0.05, $"cut at {r}");
+        }
+    }
 }

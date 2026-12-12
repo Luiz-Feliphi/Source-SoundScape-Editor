@@ -15,7 +15,11 @@ public sealed record ProgressSegment(string Name, string Folder, bool IsLoop, in
 /// <summary>The Audio editor's work; the edited sound itself is stored next to it, in <c>audio.bin</c>.</summary>
 public sealed record ProgressAudio(
     string FileName, string BaseName, string DestinationFolder, bool Mono, double ThresholdDb, double MinSilence, double MinSound,
-    bool SourceHadLoopPoint, ProgressSegment[] Segments, int SelectedSegment, int SelectionStart, int SelectionEnd, int Cursor);
+    bool SourceHadLoopPoint, ProgressSegment[] Segments, int SelectedSegment, int SelectionStart, int SelectionEnd, int Cursor,
+    ProgressEnvelopePoint[]? Envelope = null);
+
+/// <summary>A point of the Audio editor's volume envelope (added after version 1 files; absent in older ones, which still load).</summary>
+public sealed record ProgressEnvelopePoint(int Frame, double Gain);
 
 /// <summary>Everything a progress file (.ssp) restores.</summary>
 public sealed record ProgressState(

@@ -35,52 +35,133 @@ public static class ClipEditing
     }
 
     /// <summary>
-    /// Finds the sounds in a recording: stretches louder than <paramref name="thresholdDb"/> separated by at least
-    /// <paramref name="minSilenceSeconds"/> of quiet. Sounds shorter than <paramref name="minSoundSeconds"/> are dropped,
-    /// and each sound keeps <paramref name="paddingSeconds"/> of its surroundings so tails are not cut.
+    /// Finds the sounds in a recording. Loudness is the RMS of 10 ms windows every 5 ms (all channels). A sound starts
+    /// above <paramref name="thresholdDb"/> and only ends after <paramref name="minSilenceSeconds"/> below a level 6 dB
+    /// lower (hysteresis, so a sound that hovers around the threshold is not chopped). With <paramref name="splitTouching"/>,
+    /// a dip at least <see cref="DipDb"/> below the loudness on both sides also splits two sounds that touch (laughs, words,
+    /// hits with little or no silence between them). Each sound's start and end then follow the signal out to just above the noise floor (attack
+    /// and tail, within limits), land on a zero crossing so the cut does not click, and keep <paramref name="paddingSeconds"/>
+    /// of their surroundings. Sounds shorter than <paramref name="minSoundSeconds"/> are dropped; ranges never overlap.
     /// </summary>
-    public static IReadOnlyList<FrameRange> FindSounds(AudioClip clip, double thresholdDb, double minSilenceSeconds, double minSoundSeconds, double paddingSeconds = 0.01)
+    public static IReadOnlyList<FrameRange> FindSounds(AudioClip clip, double thresholdDb, double minSilenceSeconds, double minSoundSeconds, double paddingSeconds = 0.01, bool splitTouching = false)
     {
-        float threshold = (float)Math.Pow(10, thresholdDb / 20.0);
-        int window = Math.Max(1, clip.SampleRate / 200); // 5 ms
-        int minSilence = Math.Max(1, (int)(minSilenceSeconds * clip.SampleRate));
+        int hop = Math.Max(1, clip.SampleRate / 200);
+        double[] level = LevelsDb(clip, hop);
+        if (level.Length == 0)
+        {
+            return Array.Empty<FrameRange>();
+        }
+
+        double floor = Percentile(level, 0.10);
+        double on = thresholdDb;
+        double off = thresholdDb - 6;
+        int minSilence = Math.Max(1, (int)Math.Round(minSilenceSeconds * clip.SampleRate / hop));
         int minSound = (int)(minSoundSeconds * clip.SampleRate);
         int padding = (int)(paddingSeconds * clip.SampleRate);
-        var sounds = new List<FrameRange>();
-        int soundStart = -1;
+
+        // 1. Regions: on above the threshold, off after enough quiet below the lower level.
+        var regions = new List<(int A, int B)>();
+        int start = -1;
         int lastLoud = -1;
-        for (int w = 0; w * window < clip.FrameCount; w++)
+        for (int i = 0; i < level.Length; i++)
         {
-            int a = w * window;
-            int b = Math.Min(clip.FrameCount, a + window);
-            float peak = 0;
-            for (int f = a; f < b; f++)
+            if (start < 0)
             {
-                for (int c = 0; c < clip.Channels; c++)
+                if (level[i] >= on)
                 {
-                    peak = Math.Max(peak, Math.Abs(clip.Samples[(f * clip.Channels) + c]));
+                    start = i;
+                    lastLoud = i;
                 }
             }
-
-            if (peak >= threshold)
+            else if (level[i] >= off)
             {
-                if (soundStart < 0)
-                {
-                    soundStart = a;
-                }
-
-                lastLoud = b;
+                lastLoud = i;
             }
-            else if (soundStart >= 0 && a - lastLoud >= minSilence)
+            else if (i - lastLoud >= minSilence)
             {
-                Add(soundStart, lastLoud);
-                soundStart = -1;
+                regions.Add((start, lastLoud));
+                start = -1;
             }
         }
 
-        if (soundStart >= 0)
+        if (start >= 0)
         {
-            Add(soundStart, lastLoud);
+            regions.Add((start, lastLoud));
+        }
+
+        // 2. Split each region at deep dips between two louder parts.
+        double[] smooth = Smooth(level, 6); // about 30 ms
+        int minSoundHops = Math.Max(1, minSound / hop);
+        var pieces = new List<(int A, int B, bool CutBefore, bool CutAfter)>();
+        foreach (var (a, b) in regions)
+        {
+            int pieceStart = a;
+            double peak = double.NegativeInfinity;
+            double dipLevel = double.PositiveInfinity;
+            int dip = -1;
+            for (int i = a; i <= b; i++)
+            {
+                if (dip < 0)
+                {
+                    peak = Math.Max(peak, smooth[i]);
+                }
+
+                if (peak - smooth[i] >= DipDb && smooth[i] < dipLevel)
+                {
+                    dipLevel = smooth[i];
+                    dip = i;
+                }
+
+                if (splitTouching && dip >= 0 && smooth[i] - dipLevel >= DipDb)
+                {
+                    if (dip - pieceStart >= minSoundHops && b - dip >= minSoundHops)
+                    {
+                        pieces.Add((pieceStart, dip, pieceStart != a, true));
+                        pieceStart = dip;
+                    }
+
+                    peak = smooth[i];
+                    dipLevel = double.PositiveInfinity;
+                    dip = -1;
+                }
+            }
+
+            pieces.Add((pieceStart, b, pieceStart != a, false));
+        }
+
+        // 3. Frames: follow attack and tail out to just above the floor, snap to zero crossings, drop short ones.
+        double edge = Math.Max(floor + 3, off - 24);
+        int maxAttack = (int)Math.Ceiling(0.1 * clip.SampleRate / hop);
+        int maxTail = (int)Math.Ceiling(0.4 * clip.SampleRate / hop);
+        var sounds = new List<FrameRange>();
+        foreach (var (a, b, cutBefore, cutAfter) in pieces)
+        {
+            int ha = a;
+            int hb = b;
+            if (!cutBefore)
+            {
+                for (int k = 0; k < maxAttack && ha > 0 && level[ha - 1] > edge; k++)
+                {
+                    ha--;
+                }
+            }
+
+            if (!cutAfter)
+            {
+                for (int k = 0; k < maxTail && hb < level.Length - 1 && level[hb + 1] > edge; k++)
+                {
+                    hb++;
+                }
+            }
+
+            int fa = cutBefore ? ha * hop : FirstAbove(clip, ha * hop, Math.Min(clip.FrameCount, (ha + 2) * hop), edge);
+            int fb = cutAfter ? hb * hop : LastAbove(clip, hb * hop, Math.Min(clip.FrameCount, (hb + 2) * hop), edge);
+            fa = ZeroCrossingAtOrBefore(clip, fa);
+            fb = ZeroCrossingAtOrAfter(clip, fb);
+            if (fb - fa >= minSound && fb > fa)
+            {
+                sounds.Add(new FrameRange(Math.Max(0, fa - (cutBefore ? 0 : padding)), Math.Min(clip.FrameCount, fb + (cutAfter ? 0 : padding))));
+            }
         }
 
         // Neighbouring sounds can share padding; never let two ranges overlap.
@@ -92,15 +173,153 @@ public static class ClipEditing
             }
         }
 
+        sounds.RemoveAll(r => r.End <= r.Start);
         return sounds;
+    }
 
-        void Add(int start, int end)
+    /// <summary>How far (dB) the loudness must fall between two louder parts for <see cref="FindSounds"/> to split them.</summary>
+    public const double DipDb = 10;
+
+    /// <summary>
+    /// A threshold for <see cref="FindSounds"/> from the recording itself: above the noise floor (10th percentile of the
+    /// 10 ms loudness) by 30 % of the way to the loud parts (98th percentile), at least 8 dB, at most 10 dB under the loud
+    /// parts, and never below −60 dB (digital silence would otherwise make every reverb tail a sound).
+    /// </summary>
+    public static double AutoThresholdDb(AudioClip clip)
+    {
+        double[] level = LevelsDb(clip, Math.Max(1, clip.SampleRate / 200));
+        if (level.Length == 0)
         {
-            if (end - start >= minSound)
+            return -45;
+        }
+
+        double floor = Percentile(level, 0.10);
+        double loud = Percentile(level, 0.98);
+        double t = floor + Math.Max(8, 0.3 * (loud - floor));
+        return Math.Round(Math.Clamp(t, -60, Math.Max(-60, loud - 10)), 1);
+    }
+
+    private static double[] LevelsDb(AudioClip clip, int hop)
+    {
+        int count = (clip.FrameCount + hop - 1) / hop;
+        var level = new double[count];
+        int window = hop * 2;
+        for (int i = 0; i < count; i++)
+        {
+            int a = i * hop;
+            int b = Math.Min(clip.FrameCount, a + window);
+            double sum = 0;
+            for (int s = a * clip.Channels; s < b * clip.Channels; s++)
             {
-                sounds.Add(new FrameRange(Math.Max(0, start - padding), Math.Min(clip.FrameCount, end + padding)));
+                sum += clip.Samples[s] * (double)clip.Samples[s];
+            }
+
+            level[i] = 10 * Math.Log10((sum / Math.Max(1, (b - a) * clip.Channels)) + 1e-12);
+        }
+
+        return level;
+    }
+
+    private static double[] Smooth(double[] values, int width)
+    {
+        var result = new double[values.Length];
+        double sum = 0;
+        for (int i = 0; i < values.Length; i++)
+        {
+            sum += values[i];
+            if (i >= width)
+            {
+                sum -= values[i - width];
+            }
+
+            result[i] = sum / Math.Min(i + 1, width);
+        }
+
+        // centre the moving average
+        int shift = width / 2;
+        return result.Skip(shift).Concat(Enumerable.Repeat(result[^1], shift)).ToArray();
+    }
+
+    private static double Percentile(double[] values, double p)
+    {
+        var sorted = (double[])values.Clone();
+        Array.Sort(sorted);
+        return sorted[(int)Math.Clamp(Math.Round(p * (sorted.Length - 1)), 0, sorted.Length - 1)];
+    }
+
+    private static float AbsAt(AudioClip clip, int frame)
+    {
+        float v = 0;
+        for (int c = 0; c < clip.Channels; c++)
+        {
+            v = Math.Max(v, Math.Abs(clip.Samples[(frame * clip.Channels) + c]));
+        }
+
+        return v;
+    }
+
+    // The first frame in [a, b) whose sample rises above the edge level; a if none.
+    private static int FirstAbove(AudioClip clip, int a, int b, double edgeDb)
+    {
+        float edge = (float)Math.Pow(10, edgeDb / 20);
+        for (int f = a; f < b; f++)
+        {
+            if (AbsAt(clip, f) > edge)
+            {
+                return f;
             }
         }
+
+        return a;
+    }
+
+    // One past the last frame in [a, b) above the edge level; a + 1 if none.
+    private static int LastAbove(AudioClip clip, int a, int b, double edgeDb)
+    {
+        float edge = (float)Math.Pow(10, edgeDb / 20);
+        for (int f = b - 1; f >= a; f--)
+        {
+            if (AbsAt(clip, f) > edge)
+            {
+                return f + 1;
+            }
+        }
+
+        return Math.Min(clip.FrameCount, a + 1);
+    }
+
+    // Moves a cut back (at most 2 ms) to where the first channel crosses or touches zero.
+    private static int ZeroCrossingAtOrBefore(AudioClip clip, int frame)
+    {
+        int limit = Math.Max(1, frame - Math.Max(1, clip.SampleRate / 500));
+        for (int f = Math.Min(frame, clip.FrameCount - 1); f >= limit; f--)
+        {
+            float x0 = clip.Samples[(f - 1) * clip.Channels];
+            float x1 = clip.Samples[f * clip.Channels];
+            if (x0 == 0 || (x0 < 0) != (x1 < 0))
+            {
+                return f;
+            }
+        }
+
+        return Math.Clamp(frame, 0, clip.FrameCount);
+    }
+
+    // Moves a cut forward (at most 2 ms) to where the first channel crosses or touches zero.
+    private static int ZeroCrossingAtOrAfter(AudioClip clip, int frame)
+    {
+        int limit = Math.Min(clip.FrameCount - 1, frame + Math.Max(1, clip.SampleRate / 500));
+        for (int f = Math.Max(1, frame); f <= limit; f++)
+        {
+            float x0 = clip.Samples[(f - 1) * clip.Channels];
+            float x1 = clip.Samples[f * clip.Channels];
+            if (x1 == 0 || (x0 < 0) != (x1 < 0))
+            {
+                return f;
+            }
+        }
+
+        return Math.Clamp(frame, 0, clip.FrameCount);
     }
 
     // ---------------------------------------------------------------- edits that change the length (return a new clip)
@@ -137,6 +356,75 @@ public static class ClipEditing
         Array.Copy(p.Samples, 0, samples, at * ch, p.Samples.Length);
         Array.Copy(clip.Samples, at * ch, samples, (at * ch) + p.Samples.Length, clip.Samples.Length - (at * ch));
         return new AudioClip(samples, ch, clip.SampleRate, -1, clip.Format, clip.EngineSupported);
+    }
+
+    /// <summary>The clip with <paramref name="range"/> replaced by <paramref name="samples"/> (interleaved, same channel count; any length).</summary>
+    public static AudioClip ReplaceRange(AudioClip clip, FrameRange range, float[] samples)
+    {
+        var r = Resolve(clip, range);
+        int ch = clip.Channels;
+        var result = new float[((clip.FrameCount - r.Length) * ch) + samples.Length];
+        Array.Copy(clip.Samples, 0, result, 0, r.Start * ch);
+        Array.Copy(samples, 0, result, r.Start * ch, samples.Length);
+        Array.Copy(clip.Samples, r.End * ch, result, (r.Start * ch) + samples.Length, (clip.FrameCount - r.End) * ch);
+        return new AudioClip(result, ch, clip.SampleRate, -1, clip.Format, clip.EngineSupported);
+    }
+
+    /// <summary>The clip with <paramref name="range"/> played <paramref name="times"/> times in a row (1 = unchanged).</summary>
+    public static AudioClip Repeat(AudioClip clip, FrameRange range, int times)
+    {
+        var piece = Slice(clip, range);
+        int n = Math.Max(1, times);
+        var all = new float[piece.Samples.Length * n];
+        for (int i = 0; i < n; i++)
+        {
+            Array.Copy(piece.Samples, 0, all, i * piece.Samples.Length, piece.Samples.Length);
+        }
+
+        return ReplaceRange(clip, range, all);
+    }
+
+    /// <summary>
+    /// Multiplies the clip by a volume envelope: linear interpolation between (frame, gain) points, holding the first and last
+    /// gain beyond them. No points leaves the clip unchanged.
+    /// </summary>
+    public static void ApplyEnvelope(AudioClip clip, IReadOnlyList<(int Frame, double Gain)> points)
+    {
+        if (points.Count == 0)
+        {
+            return;
+        }
+
+        var sorted = points.OrderBy(p => p.Frame).ToList();
+        int ch = clip.Channels;
+        int k = 0;
+        for (int f = 0; f < clip.FrameCount; f++)
+        {
+            while (k + 1 < sorted.Count && sorted[k + 1].Frame <= f)
+            {
+                k++;
+            }
+
+            double g;
+            if (f <= sorted[0].Frame)
+            {
+                g = sorted[0].Gain;
+            }
+            else if (k + 1 >= sorted.Count)
+            {
+                g = sorted[^1].Gain;
+            }
+            else
+            {
+                var (a, b) = (sorted[k], sorted[k + 1]);
+                g = a.Gain + ((b.Gain - a.Gain) * (f - a.Frame) / Math.Max(1, b.Frame - a.Frame));
+            }
+
+            for (int c = 0; c < ch; c++)
+            {
+                clip.Samples[(f * ch) + c] *= (float)g;
+            }
+        }
     }
 
     /// <summary>The clip as mono (channels averaged) or stereo (the mono channel on both sides); itself when already so.</summary>

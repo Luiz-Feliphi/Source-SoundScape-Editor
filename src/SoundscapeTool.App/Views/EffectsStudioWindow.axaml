@@ -1,0 +1,190 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:SoundscapeTool.App.ViewModels"
+        xmlns:c="using:SoundscapeTool.App.Controls"
+        xmlns:fx="using:SoundscapeTool.Audio.Effects"
+        x:Class="SoundscapeTool.App.Views.EffectsStudioWindow"
+        x:DataType="vm:EffectsStudioViewModel"
+        Title="Effects Studio"
+        Icon="avares://SoundscapeTool/Assets/SoundScapeEditor-logo.ico"
+        Width="1180" Height="780" MinWidth="860" MinHeight="560"
+        Background="{StaticResource SurfaceBrush}"
+        WindowStartupLocation="CenterOwner"
+        DragDrop.AllowDrop="True">
+
+  <Window.Styles>
+    <Style Selector="Border#SourcesZone.dropok">
+      <Setter Property="BorderBrush" Value="{StaticResource AccentBrush}" />
+      <Setter Property="BorderThickness" Value="2" />
+    </Style>
+    <Style Selector="TextBlock.active">
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="Foreground" Value="{StaticResource AccentBrush}" />
+    </Style>
+    <Style Selector="Border#SourcesZone.dropbad">
+      <Setter Property="BorderBrush" Value="{StaticResource ErrorBrush}" />
+      <Setter Property="BorderThickness" Value="2" />
+    </Style>
+  </Window.Styles>
+
+  <Grid ColumnDefinitions="260,6,*" Margin="8">
+    <!-- ===== the sounds to process, then the effects by category ===== -->
+    <DockPanel Grid.Column="0">
+      <TextBlock DockPanel.Dock="Top" Text="EFFECTS STUDIO" Classes="header" Margin="4,2,0,8" />
+      <Border x:Name="SourcesZone" c:NewBadge.Feature="1.0.5/effects-sources" DockPanel.Dock="Top" Margin="0,0,0,8" Padding="6" CornerRadius="6" Background="{StaticResource PanelBrush}"
+              BorderBrush="{StaticResource BorderBrushSoft}" BorderThickness="1">
+        <DockPanel>
+          <TextBlock DockPanel.Dock="Top" Text="SOURCES" Classes="header" FontSize="10.5" Margin="2,0,0,4" />
+          <TextBlock DockPanel.Dock="Top" x:Name="DropHint" Classes="muted" FontSize="11" TextWrapping="Wrap" Margin="2,0,2,4" IsVisible="{Binding !HasSources}"
+                     Text="Drag sounds here from the Asset Browser (or WAV/MP3 files from Explorer). Double-click one to load it into the Audio editor: every effect processes that sound." />
+          <Border DockPanel.Dock="Bottom" Height="2" Background="{StaticResource AccentBrush}" IsVisible="{Binding InsertAtEnd}" Margin="0,2,0,0" />
+          <ListBox x:Name="SourcesList" ItemsSource="{Binding Sources}" SelectedItem="{Binding SelectedSource}" MaxHeight="210" IsVisible="{Binding HasSources}"
+                   Background="Transparent" AutomationProperties.Name="Sources" DoubleTapped="OnSourceDoubleTapped">
+            <ListBox.ItemTemplate>
+              <DataTemplate DataType="vm:StudioSource">
+                <Grid RowDefinitions="Auto,Auto,Auto" ColumnDefinitions="*,Auto" Background="Transparent"
+                      PointerPressed="OnSourcePointerPressed" PointerMoved="OnSourcePointerMoved" ToolTip.Tip="{Binding Origin}">
+                  <Border Grid.ColumnSpan="2" Height="2" Background="{StaticResource AccentBrush}" IsVisible="{Binding InsertBefore}" Margin="0,0,0,2" />
+                  <TextBlock Grid.Row="1" Text="{Binding Name}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Classes.active="{Binding IsActive}" />
+                  <StackPanel Grid.Row="1" Grid.Column="1" Orientation="Horizontal" Spacing="1">
+                    <Button Classes="tool" Content="▲" FontSize="9" ToolTip.Tip="Move up" Command="{ReflectionBinding $parent[ListBox].DataContext.MoveSourceUpCommand}" CommandParameter="{Binding}" />
+                    <Button Classes="tool" Content="▼" FontSize="9" ToolTip.Tip="Move down" Command="{ReflectionBinding $parent[ListBox].DataContext.MoveSourceDownCommand}" CommandParameter="{Binding}" />
+                    <Button Classes="tool" Content="Load" FontSize="10.5" ToolTip.Tip="Load into the Audio editor: Before plays it, After and Apply process it" Command="{ReflectionBinding $parent[ListBox].DataContext.UseSourceCommand}" CommandParameter="{Binding}" />
+                    <Button AutomationProperties.Name="Remove from the list" Classes="tool" ToolTip.Tip="Remove from the list (the file is not touched)" Command="{ReflectionBinding $parent[ListBox].DataContext.RemoveSourceCommand}" CommandParameter="{Binding}"><PathIcon Data="{StaticResource IconDelete}" /></Button>
+                  </StackPanel>
+                  <TextBlock Grid.Row="2" Grid.ColumnSpan="2" Text="{Binding Origin}" Classes="muted" FontSize="10" TextTrimming="CharacterEllipsis" />
+                </Grid>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+        </DockPanel>
+      </Border>
+      <ListBox ItemsSource="{Binding Items}" SelectedItem="{Binding SelectedItem}" Background="{StaticResource PanelBrush}" CornerRadius="6"
+               AutomationProperties.Name="Effects">
+        <ListBox.DataTemplates>
+          <DataTemplate DataType="vm:EffectGroupHeader">
+            <TextBlock Text="{Binding Title}" FontSize="10.5" FontWeight="SemiBold" Foreground="{StaticResource AccentBrush}" Margin="0,8,0,0" />
+          </DataTemplate>
+          <DataTemplate DataType="fx:AudioEffect">
+            <TextBlock Text="{Binding Name}" Margin="8,0,0,0" />
+          </DataTemplate>
+        </ListBox.DataTemplates>
+      </ListBox>
+    </DockPanel>
+
+    <GridSplitter Grid.Column="1" ResizeDirection="Columns" />
+
+    <Grid Grid.Column="2" RowDefinitions="Auto,*,6,Auto">
+      <!-- ===== title, description, target, presets ===== -->
+      <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="4,0,0,8">
+        <StackPanel Spacing="2">
+          <TextBlock Text="{Binding CategoryText}" FontSize="10.5" Foreground="{StaticResource AccentBrush}" FontWeight="SemiBold" />
+          <TextBlock Text="{Binding SelectedEffect.Name}" FontSize="22" FontWeight="SemiBold" />
+          <TextBlock Text="{Binding SelectedEffect.Description}" Classes="muted" TextWrapping="Wrap" MaxWidth="640" HorizontalAlignment="Left" />
+          <TextBlock Text="{Binding TargetText}" FontSize="11.5" Margin="0,2,0,0" />
+        </StackPanel>
+        <StackPanel Grid.Column="1" Spacing="4" VerticalAlignment="Top">
+          <TextBlock Text="Preset" Classes="muted" FontSize="11" />
+          <ComboBox ItemsSource="{Binding Presets}" SelectedItem="{Binding SelectedPreset}" MinWidth="200" AutomationProperties.Name="Preset">
+            <ComboBox.ItemTemplate>
+              <DataTemplate DataType="fx:EffectPreset">
+                <TextBlock Text="{Binding Name}" />
+              </DataTemplate>
+            </ComboBox.ItemTemplate>
+          </ComboBox>
+        </StackPanel>
+      </Grid>
+
+      <!-- ===== graph and parameters ===== -->
+      <Grid Grid.Row="1" ColumnDefinitions="*,6,360">
+        <Border Grid.Column="0" CornerRadius="8" ClipToBounds="True" BorderBrush="{StaticResource BorderBrushSoft}" BorderThickness="1">
+          <c:EffectGraphControl Graph="{Binding Graph}" MinHeight="240" />
+        </Border>
+        <GridSplitter Grid.Column="1" ResizeDirection="Columns" />
+        <Border Grid.Column="2" Classes="panel" Padding="10">
+          <DockPanel>
+            <StackPanel DockPanel.Dock="Bottom" Spacing="6" Margin="0,8,0,0">
+              <WrapPanel>
+                <Button AutomationProperties.Name="Before" Classes="tool" Command="{Binding PlayOriginalCommand}" ToolTip.Tip="Before: the selection (or 10 s from the cursor) as it is now" Margin="0,0,4,4">
+                  <StackPanel Orientation="Horizontal" Spacing="4"><PathIcon Data="{StaticResource IconPlay}" /><TextBlock Text="Before" /></StackPanel>
+                </Button>
+                <Button AutomationProperties.Name="After" Classes="tool" Command="{Binding PreviewCommand}" ToolTip.Tip="After: the same audio through this effect. Nothing is changed." Margin="0,0,4,4">
+                  <StackPanel Orientation="Horizontal" Spacing="4"><PathIcon Data="{StaticResource IconPlay}" Foreground="{StaticResource AccentBrush}" /><TextBlock Text="After" /></StackPanel>
+                </Button>
+                <Button AutomationProperties.Name="Stop" Classes="tool" Command="{Binding StopPreviewCommand}" ToolTip.Tip="Stop" Margin="0,0,4,4"><PathIcon Data="{StaticResource IconStop}" /></Button>
+                <CheckBox IsChecked="{Binding LivePreview}" Content="Live" ToolTip.Tip="While After is playing, every change renders and restarts it" Margin="4,0,0,4" />
+              </WrapPanel>
+              <WrapPanel>
+                <Button Content="Reset" Command="{Binding ResetCommand}" Margin="0,0,6,0" ToolTip.Tip="Back to the default settings" />
+                <Button Content="Add to chain" Command="{Binding AddToChainCommand}" Margin="0,0,6,0" ToolTip.Tip="Adds this effect with these settings to the chain below" />
+                <Button Classes="accent" Content="Apply" Command="{Binding ApplyCommand}" ToolTip.Tip="Changes the selection (or the whole sound). Undo in the editor takes it back." />
+              </WrapPanel>
+              <TextBlock Text="{Binding Status}" Classes="muted" FontSize="11" TextWrapping="Wrap" />
+            </StackPanel>
+            <ScrollViewer>
+              <ItemsControl ItemsSource="{Binding Parameters}" Margin="0,0,14,0">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate DataType="vm:EffectParameterViewModel">
+                    <Grid RowDefinitions="Auto,Auto" ColumnDefinitions="*,70,Auto" Margin="0,0,0,8" ToolTip.Tip="{Binding Help}">
+                      <TextBlock Text="{Binding Label}" FontSize="12" VerticalAlignment="Center" />
+                      <TextBox Grid.Column="1" Text="{Binding Text}" FontFamily="Cascadia Mono,Consolas,monospace" FontSize="11.5" MinHeight="24" Padding="4,2"
+                               AutomationProperties.Name="{Binding Label}" />
+                      <TextBlock Grid.Column="2" Text="{Binding Unit}" Classes="muted" FontSize="10.5" VerticalAlignment="Center" Margin="4,0,0,0" MaxWidth="80" TextTrimming="CharacterEllipsis" />
+                      <Slider Grid.Row="1" Grid.ColumnSpan="3" Minimum="0" Maximum="1000" Value="{Binding Slider}" Margin="0,-6,0,-8" AutomationProperties.Name="{Binding Label}" />
+                    </Grid>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </ScrollViewer>
+          </DockPanel>
+        </Border>
+      </Grid>
+
+      <GridSplitter Grid.Row="2" ResizeDirection="Rows" />
+
+      <!-- ===== chain ===== -->
+      <Border Grid.Row="3" Classes="panel" Padding="10" MinHeight="120">
+        <DockPanel>
+          <Grid DockPanel.Dock="Top" ColumnDefinitions="Auto,*,Auto" Margin="0,0,0,6">
+            <TextBlock Text="EFFECT CHAIN" Classes="header" VerticalAlignment="Center" />
+            <TextBlock Grid.Column="1" Text="processed left to right, applied as one undo step" Classes="muted" FontSize="11" VerticalAlignment="Center" Margin="8,0" TextTrimming="CharacterEllipsis" />
+            <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6">
+              <Button Content="Preview chain" Command="{Binding PreviewChainCommand}" IsEnabled="{Binding HasChain}" />
+              <Button Content="Update in chain" Command="{Binding UpdateChainItemCommand}" IsEnabled="{Binding HasChain}" ToolTip.Tip="Stores the current settings in the chain entry being edited" />
+              <Button Content="Clear" Command="{Binding ClearChainCommand}" IsEnabled="{Binding HasChain}" />
+              <Button Classes="accent" Content="Apply chain" Command="{Binding ApplyChainCommand}" IsEnabled="{Binding HasChain}" />
+            </StackPanel>
+          </Grid>
+          <TextBlock DockPanel.Dock="Top" Text="Empty. Shape an effect and press Add to chain to build a processing chain (for example High-pass → Compressor → Reverb)."
+                     Classes="muted" FontSize="11.5" TextWrapping="Wrap" IsVisible="{Binding !HasChain}" />
+          <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+            <ItemsControl ItemsSource="{Binding Chain}">
+              <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="8" /></ItemsPanelTemplate>
+              </ItemsControl.ItemsPanel>
+              <ItemsControl.ItemTemplate>
+                <DataTemplate DataType="vm:EffectChainItem">
+                  <Border Background="{StaticResource PanelRaisedBrush}" BorderBrush="{StaticResource BorderBrushSoft}" BorderThickness="1" CornerRadius="6" Padding="8,6" Width="210">
+                    <StackPanel Spacing="2">
+                      <Grid ColumnDefinitions="Auto,*">
+                        <CheckBox IsChecked="{Binding Enabled}" ToolTip.Tip="On / off in the chain" MinWidth="0" Margin="0,0,4,0" />
+                        <TextBlock Grid.Column="1" Text="{Binding Name}" FontWeight="SemiBold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                      </Grid>
+                      <TextBlock Text="{Binding Summary}" Classes="muted" FontSize="10.5" TextTrimming="CharacterEllipsis" />
+                      <StackPanel Orientation="Horizontal" Spacing="2">
+                        <Button Classes="tool" Content="◀" ToolTip.Tip="Earlier in the chain" Command="{ReflectionBinding $parent[ItemsControl].DataContext.MoveChainItemUpCommand}" CommandParameter="{Binding}" />
+                        <Button Classes="tool" Content="▶" ToolTip.Tip="Later in the chain" Command="{ReflectionBinding $parent[ItemsControl].DataContext.MoveChainItemDownCommand}" CommandParameter="{Binding}" />
+                        <Button Classes="tool" Content="Edit" FontSize="11" ToolTip.Tip="Load these settings above" Command="{ReflectionBinding $parent[ItemsControl].DataContext.EditChainItemCommand}" CommandParameter="{Binding}" />
+                        <Button AutomationProperties.Name="Remove from the chain" Classes="tool" ToolTip.Tip="Remove from the chain" Command="{ReflectionBinding $parent[ItemsControl].DataContext.RemoveChainItemCommand}" CommandParameter="{Binding}"><PathIcon Data="{StaticResource IconDelete}" /></Button>
+                      </StackPanel>
+                    </StackPanel>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </ScrollViewer>
+        </DockPanel>
+      </Border>
+    </Grid>
+  </Grid>
+</Window>

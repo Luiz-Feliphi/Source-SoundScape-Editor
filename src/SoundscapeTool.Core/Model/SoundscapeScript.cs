@@ -90,12 +90,6 @@ public sealed class SoundscapeScript
 
     public string ToText() => Document.ToText();
 
-    public void Save(string? path = null)
-    {
-        Path = path ?? Path ?? throw new InvalidOperationException("No file path to save to.");
-        File.WriteAllText(Path, ToText());
-    }
-
     /// <summary>Whether a file name is a soundscape script the manifest should list.</summary>
     public static bool IsScriptFileName(string fileName)
     {

@@ -30,11 +30,15 @@ public sealed class WaveformControl : Control
     private static readonly Pen LoopPen = new(new SolidColorBrush(Color.Parse("#58AE5C")), 1.5, new DashStyle(new[] { 3.0, 2.0 }, 0));
     private static readonly Pen EdgePen = new(new SolidColorBrush(Color.Parse("#E6A23C")), 1.5);
     private static readonly Typeface Face = new("Segoe UI");
+    private static readonly Pen EnvelopePen = new(new SolidColorBrush(Color.Parse("#E6A23C")), 1.5);
+    private static readonly IBrush EnvelopePoint = new SolidColorBrush(Color.Parse("#FFE2A8"));
+    private const double PointGrab = 7;
 
     private AudioEditorViewModel? _editor;
     private DragMode _drag;
     private int _anchor;
     private double _panX;
+    private int _envelopeIndex = -1;
 
     private enum DragMode
     {
@@ -43,6 +47,7 @@ public sealed class WaveformControl : Control
         EdgeStart,
         EdgeEnd,
         Pan,
+        Envelope,
     }
 
     public WaveformControl()
@@ -214,6 +219,25 @@ public sealed class WaveformControl : Control
 
         int frame = (int)Math.Clamp(Viewport.FrameAt(x), 0, clip.FrameCount);
 
+        // Envelope tool: grab a point (Ctrl removes it) or add one where the pointer is.
+        if (_editor.EnvelopeTool && point.Position.Y >= LanesTop)
+        {
+            int hit = EnvelopeHit(point.Position);
+            if (hit >= 0 && e.KeyModifiers.HasFlag(KeyModifiers.Control))
+            {
+                _editor.RemoveEnvelopePoint(hit);
+            }
+            else
+            {
+                _envelopeIndex = hit >= 0 ? hit : _editor.SetEnvelopePoint(frame, GainAt(point.Position.Y));
+                _drag = DragMode.Envelope;
+                e.Pointer.Capture(this);
+            }
+
+            e.Handled = true;
+            return;
+        }
+
         // The strip under the ruler picks a sound.
         if (point.Position.Y > RulerHeight && point.Position.Y < RulerHeight + StripHeight)
         {
@@ -263,6 +287,9 @@ public sealed class WaveformControl : Control
         double x = e.GetPosition(this).X;
         switch (_drag)
         {
+            case DragMode.Envelope:
+                _envelopeIndex = _editor.SetEnvelopePoint((int)Math.Clamp(Viewport.FrameAt(x), 0, clip.FrameCount), GainAt(e.GetPosition(this).Y), _envelopeIndex);
+                break;
             case DragMode.Pan:
                 Viewport.ScrollPixels(_panX - x);
                 _panX = x;
@@ -284,6 +311,12 @@ public sealed class WaveformControl : Control
             }
 
             default:
+                if (_editor.EnvelopeTool)
+                {
+                    Cursor = new Cursor(EnvelopeHit(e.GetPosition(this)) >= 0 ? StandardCursorType.Hand : StandardCursorType.Cross);
+                    break;
+                }
+
                 Cursor = new Cursor(_editor.HasSelection && (Math.Abs(Viewport.XOf(_editor.SelectionStart) - x) <= EdgeGrab || Math.Abs(Viewport.XOf(_editor.SelectionEnd) - x) <= EdgeGrab)
                     ? StandardCursorType.SizeWestEast : StandardCursorType.Ibeam);
                 break;
@@ -374,11 +407,77 @@ public sealed class WaveformControl : Control
             context.DrawLine(CursorPen, new Point(cx, top), new Point(cx, h));
         }
 
+        if (_editor.HasEnvelope || _editor.EnvelopeTool)
+        {
+            DrawEnvelope(context, vp, w);
+        }
+
         if (_editor.Playhead >= 0)
         {
             double px = vp.XOf(_editor.Playhead);
             context.DrawLine(PlayheadPen, new Point(px, 0), new Point(px, h));
         }
+    }
+
+    // ---------------------------------------------------------------- envelope (gain 0 at the bottom, 1 in the middle, 2 at the top)
+
+    private const double LanesTop = RulerHeight + StripHeight;
+
+    private double YOfGain(double gain) => LanesTop + ((Bounds.Height - LanesTop) * (1 - (gain / AudioEditorViewModel.MaxEnvelopeGain)));
+
+    private double GainAt(double y) => Math.Round(Math.Clamp((1 - ((y - LanesTop) / Math.Max(1, Bounds.Height - LanesTop))) * AudioEditorViewModel.MaxEnvelopeGain, 0, AudioEditorViewModel.MaxEnvelopeGain), 3);
+
+    private int EnvelopeHit(Point p)
+    {
+        if (_editor is null)
+        {
+            return -1;
+        }
+
+        for (int i = 0; i < _editor.Envelope.Count; i++)
+        {
+            var point = _editor.Envelope[i];
+            if (Math.Abs(Viewport.XOf(point.Frame) - p.X) <= PointGrab && Math.Abs(YOfGain(point.Gain) - p.Y) <= PointGrab)
+            {
+                return i;
+            }
+        }
+
+        return -1;
+    }
+
+    private void DrawEnvelope(DrawingContext context, WaveformViewport vp, double w)
+    {
+        var geometry = new StreamGeometry();
+        using (var g = geometry.Open())
+        {
+            for (double x = 0; x <= w; x += 3)
+            {
+                var p = new Point(x, YOfGain(_editor!.EnvelopeGainAt((int)vp.FrameAt(x))));
+                if (x == 0)
+                {
+                    g.BeginFigure(p, false);
+                }
+                else
+                {
+                    g.LineTo(p);
+                }
+            }
+        }
+
+        context.DrawGeometry(null, EnvelopePen, geometry);
+        foreach (var point in _editor!.Envelope)
+        {
+            double x = vp.XOf(point.Frame);
+            if (x >= -PointGrab && x <= w + PointGrab)
+            {
+                context.DrawEllipse(EnvelopePoint, EnvelopePen, new Point(x, YOfGain(point.Gain)), 4, 4);
+            }
+        }
+
+        var label = new FormattedText("envelope · 100 % at the middle line", System.Globalization.CultureInfo.InvariantCulture,
+            FlowDirection.LeftToRight, Face, 10, Text);
+        context.DrawText(label, new Point(w - label.Width - 6, YOfGain(1) - 14));
     }
 
     private void DrawSegments(DrawingContext context, WaveformViewport vp, double w, double h, double top)

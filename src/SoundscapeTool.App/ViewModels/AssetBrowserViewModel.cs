@@ -102,6 +102,16 @@ public sealed partial class AssetBrowserViewModel : ObservableObject
     [ObservableProperty]
     private bool _onlyLooseFiles;
 
+    /// <summary>Garry's Mod: hides the sounds that come from the addons folder.</summary>
+    [ObservableProperty]
+    private bool _hideAddons;
+
+    /// <summary>Sounds played from here are heard through the game's dsp_water preset.</summary>
+    [ObservableProperty]
+    private bool _underwater;
+
+    partial void OnUnderwaterChanged(bool value) => _audio.FilesUnderwater = value;
+
     public AssetBrowserViewModel(MainViewModel main, GameService game, AudioService audio)
     {
         _main = main;
@@ -122,6 +132,15 @@ public sealed partial class AssetBrowserViewModel : ObservableObject
     public bool IsIndexing => _game.IsIndexing;
 
     public bool HasGame => _game.Active is not null;
+
+    /// <summary>The active game's dsp_presets.txt was read: underwater can be heard.</summary>
+    public bool CanSimulateUnderwater => _audio.HasDspPresets;
+
+    /// <summary>The active game's addons folder, or null: only Garry's Mod mounts one.</summary>
+    private string? AddonsFolder => _game.Active is { SteamAppId: 4000 } g && System.IO.Path.Combine(g.ModDirectory, "addons") is var path && Directory.Exists(path)
+        ? path + System.IO.Path.DirectorySeparatorChar : null;
+
+    public bool HasAddons => AddonsFolder is not null;
 
     /// <summary>The latest listing or search (completes when <see cref="Items"/> is filled).</summary>
     public Task RefreshTask { get; private set; } = Task.CompletedTask;
@@ -146,6 +165,8 @@ public sealed partial class AssetBrowserViewModel : ObservableObject
         OnPropertyChanged(nameof(Status));
         OnPropertyChanged(nameof(IsIndexing));
         OnPropertyChanged(nameof(HasGame));
+        OnPropertyChanged(nameof(HasAddons));
+        OnPropertyChanged(nameof(CanSimulateUnderwater));
         Refresh();
     }
 
@@ -168,6 +189,8 @@ public sealed partial class AssetBrowserViewModel : ObservableObject
     partial void OnIncludeShadowedChanged(bool value) => Refresh();
 
     partial void OnOnlyLooseFilesChanged(bool value) => Refresh();
+
+    partial void OnHideAddonsChanged(bool value) => Refresh();
 
     partial void OnCurrentFolderChanged(string value)
     {
@@ -231,14 +254,28 @@ public sealed partial class AssetBrowserViewModel : ObservableObject
         string folder = CurrentFolder;
         bool shadowed = IncludeShadowed;
         bool onlyLoose = OnlyLooseFiles;
+        string? hidden = HideAddons ? AddonsFolder : null;
+
+        // With the addons hidden, a game sound an addon replaces is still listed: its own copy is among the shadowed ones.
+        IEnumerable<AssetEntry> Search(string? query, string searchFolder)
+        {
+            var found = index.Search(query, ext, searchFolder, shadowed || hidden is not null).Where(e => !onlyLoose || e.ContainerKind == ArchiveKind.Directory);
+            if (hidden is null)
+            {
+                return found;
+            }
+
+            found = found.Where(e => !e.ContainerPath.StartsWith(hidden, StringComparison.OrdinalIgnoreCase));
+            return shadowed ? found : found.DistinctBy(e => e.Path);
+        }
+
         RefreshTask = Task.Run(() =>
         {
             var result = new List<AssetItem>();
             int total;
             if (text.Length > 0)
             {
-                var matches = index.Search(text, ext, AssetIndex.SoundFolder, shadowed)
-                    .Where(e => !onlyLoose || e.ContainerKind == ArchiveKind.Directory).Take(MaxResults + 1).ToList();
+                var matches = Search(text, AssetIndex.SoundFolder).Take(MaxResults + 1).ToList();
                 total = matches.Count;
                 result.AddRange(matches.Take(MaxResults).OrderBy(m => m.Path, StringComparer.Ordinal).Select(m => AssetItem.File(m, showPath: true)));
             }
@@ -246,13 +283,8 @@ public sealed partial class AssetBrowserViewModel : ObservableObject
             {
                 var folders = new Dictionary<string, int>(StringComparer.Ordinal);
                 var files = new List<AssetEntry>();
-                foreach (var e in index.Search(null, ext, folder, shadowed))
+                foreach (var e in Search(null, folder))
                 {
-                    if (onlyLoose && e.ContainerKind != ArchiveKind.Directory)
-                    {
-                        continue;
-                    }
-
                     if (cts.IsCancellationRequested)
                     {
                         break; // superseded by a newer search; the continuation discards this result

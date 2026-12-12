@@ -48,6 +48,19 @@ public sealed class ListenerSetup
         return new PositionSlot(true, d.Length(), Math.Atan2(right, forward) * 180 / Math.PI);
     }
 
+    /// <summary>The inverse of <see cref="Place"/>: the world point at a slot's distance and direction (slots lie at eye height).</summary>
+    public System.Numerics.Vector3 Unplace(PositionSlot slot)
+    {
+        double yaw = Yaw * Math.PI / 180;
+        double az = slot.Azimuth * Math.PI / 180;
+        double forward = slot.Distance * Math.Cos(az);
+        double right = slot.Distance * Math.Sin(az);
+        return Origin + new System.Numerics.Vector3(
+            (float)((forward * Math.Cos(yaw)) + (right * Math.Sin(yaw))),
+            (float)((forward * Math.Sin(yaw)) - (right * Math.Cos(yaw))),
+            0);
+    }
+
     /// <summary>
     /// When false, positioned sounds are played like ambient ones (no distance or direction).
     /// Availability of positions still applies.

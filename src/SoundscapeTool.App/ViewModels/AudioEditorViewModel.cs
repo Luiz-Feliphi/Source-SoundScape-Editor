@@ -51,6 +51,10 @@ public sealed partial class AudioEditorViewModel : ObservableObject
     [ObservableProperty]
     private double _minSound = 0.1;
 
+    /// <summary>Find sounds also splits sounds that touch, at a dip at least 10 dB under both sides.</summary>
+    [ObservableProperty]
+    private bool _splitTouching = true;
+
     [ObservableProperty]
     private AudioSegmentViewModel? _selectedSegment;
 
@@ -251,20 +255,29 @@ public sealed partial class AudioEditorViewModel : ObservableObject
         }
     }
 
-    public async Task OpenFileAsync(string path)
+    /// <returns>True when the sound is now in the editor.</returns>
+    public async Task<bool> OpenFileAsync(string path)
     {
         _main.Settings.LastSoundFolder = Path.GetDirectoryName(path);
-        await LoadAsync(() => File.ReadAllBytes(path), path, Path.GetFileNameWithoutExtension(path));
+        return await LoadAsync(() => File.ReadAllBytes(path), path, Path.GetFileNameWithoutExtension(path));
     }
 
     /// <summary>Loads a sound of the active game (dragged from the Asset Browser), by its path relative to <c>sound/</c>.</summary>
-    public async Task OpenGameSoundAsync(string soundPath)
+    public async Task<bool> OpenGameSoundAsync(string soundPath)
     {
-        await LoadAsync(() => _main.Game.ReadFile("sound/" + soundPath) ?? throw new FileNotFoundException(soundPath), soundPath, Path.GetFileNameWithoutExtension(soundPath));
+        return await LoadAsync(() => _main.Game.ReadFile("sound/" + soundPath) ?? throw new FileNotFoundException(soundPath), soundPath, Path.GetFileNameWithoutExtension(soundPath));
     }
 
-    private async Task LoadAsync(Func<byte[]> read, string name, string baseName)
+    private async Task<bool> LoadAsync(Func<byte[]> read, string name, string baseName)
     {
+        // Loading replaces the clip and clears its undo history: edits would be lost without a word.
+        if (Clip is not null && _undo.Count > 0 && await _main.Dialogs.AskAsync("Replace the sound",
+                $"{FileName} has edits in the Audio editor. Opening {Path.GetFileName(name)} discards them and their undo history (files on disk are not touched).",
+                "Replace", "Keep editing", allowCancel: false) != true)
+        {
+            return false;
+        }
+
         IsBusy = true;
         Status = "Loading…";
         try
@@ -275,10 +288,12 @@ public sealed partial class AudioEditorViewModel : ObservableObject
                 return (c, new WaveformPeaks(c), ClipEditing.CountClipped(c));
             });
             SetClip(clip, peaks, clipped, Path.GetFileName(name), baseName);
+            return true;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException or InvalidDataException or FileNotFoundException)
         {
             Status = $"Could not open {Path.GetFileName(name)}: {ex.Message}";
+            return false;
         }
         finally
         {
@@ -297,6 +312,8 @@ public sealed partial class AudioEditorViewModel : ObservableObject
         Peaks = peaks;
         _clipped = clipped;
         Segments.Clear();
+        Envelope.Clear();
+        EnvelopeChanged();
         SelectedSegment = null;
         SelectionStart = SelectionEnd = -1;
         Cursor = 0;
@@ -340,6 +357,7 @@ public sealed partial class AudioEditorViewModel : ObservableObject
         OnPropertyChanged(nameof(SelectionStartText));
         OnPropertyChanged(nameof(SelectionEndText));
         OnPropertyChanged(nameof(SelectionLengthText));
+        OnPropertyChanged(nameof(EffectTargetText));
         foreach (var s in Segments)
         {
             s.Changed();
@@ -395,6 +413,7 @@ public sealed partial class AudioEditorViewModel : ObservableObject
         OnPropertyChanged(nameof(SelectionEndText));
         OnPropertyChanged(nameof(SelectionLengthText));
         OnPropertyChanged(nameof(PeakText));
+        OnPropertyChanged(nameof(EffectTargetText));
         NotifyEditCommands();
         ViewChanged?.Invoke();
     }
@@ -448,7 +467,7 @@ public sealed partial class AudioEditorViewModel : ObservableObject
             loop = seg.LoopStart;
         }
 
-        StartPlayback(ClipEditing.Slice(Clip, range, loop, Mono), range.Start, loop >= 0 ? "Playing in a loop (Stop ends it)." : "Playing…");
+        StartPlayback(WithEnvelope(ClipEditing.Slice(Clip, range, loop, Mono), range.Start), range.Start, loop >= 0 ? "Playing in a loop (Stop ends it)." : "Playing…");
     }
 
     /// <summary>Space: stops when something plays, otherwise plays.</summary>

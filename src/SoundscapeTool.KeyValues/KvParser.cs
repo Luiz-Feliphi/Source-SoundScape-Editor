@@ -6,8 +6,15 @@ namespace SoundscapeTool.KeyValues;
 /// </summary>
 internal sealed class KvParser
 {
+    /// <summary>
+    /// Deeper blocks are kept as stray tokens instead of being parsed: each level is a recursive call, and a binary or
+    /// garbage file with thousands of '{' would otherwise overflow the stack and kill the process. Real files use ~4 levels.
+    /// </summary>
+    public const int MaxDepth = 256;
+
     private readonly List<KvToken> _tokens;
     private int _index;
+    private int _depth;
 
     public KvParser(List<KvToken> tokens) => _tokens = tokens;
 
@@ -58,6 +65,12 @@ internal sealed class KvParser
 
                     return;
 
+                case KvTokenKind.OpenBrace when _depth >= MaxDepth:
+                    Diagnostics.Add(new KvDiagnostic(KvSeverity.Error, KvCodes.UnexpectedOpenBrace,
+                        $"Blocks are nested more than {MaxDepth} levels deep: this is probably not a KeyValues file.", token.Position));
+                    parent.AddParsedChild(KvNode.CreateStray(Take()));
+                    continue;
+
                 case KvTokenKind.OpenBrace:
                 {
                     Diagnostics.Add(new KvDiagnostic(KvSeverity.Error, KvCodes.UnexpectedOpenBrace,
@@ -65,7 +78,7 @@ internal sealed class KvParser
                     var keyless = KvNode.CreateBlock(new KvToken(KvTokenKind.String, string.Empty, false, string.Empty, token.Position));
                     keyless.OpenBrace = Take();
                     parent.AddParsedChild(keyless);
-                    ParseEntries(keyless, isRoot: false);
+                    ParseNested(keyless);
                     continue;
                 }
 
@@ -78,6 +91,13 @@ internal sealed class KvParser
                     continue;
             }
         }
+    }
+
+    private void ParseNested(KvNode block)
+    {
+        _depth++;
+        ParseEntries(block, isRoot: false);
+        _depth--;
     }
 
     private KvNode ParseEntry()
@@ -100,12 +120,12 @@ internal sealed class KvParser
                 return pair;
             }
 
-            case KvTokenKind.OpenBrace:
+            case KvTokenKind.OpenBrace when _depth < MaxDepth:
             {
                 var block = KvNode.CreateBlock(key);
                 block.Conditional = conditional;
                 block.OpenBrace = Take();
-                ParseEntries(block, isRoot: false);
+                ParseNested(block);
                 return block;
             }
 

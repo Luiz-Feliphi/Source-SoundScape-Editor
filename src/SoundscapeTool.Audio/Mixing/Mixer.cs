@@ -28,6 +28,15 @@ public sealed class Voice
     /// <summary>The share of this sound the engine sends to the room effect (<c>ch-&gt;dspmix</c>, 0–1). Used only when a <see cref="DspBus"/> is active.</summary>
     public float DspMix { get; set; }
 
+    /// <summary><c>ch-&gt;dspface</c>: 1 when the sound faces the listener (every non-directional sound), -1 when it faces away.</summary>
+    public float DspFace { get; set; } = 1f;
+
+    /// <summary>A <c>&lt;</c> (CHAR_DIRECTIONAL) wave: a stereo one is mixed as front (left) and rear (right) takes, crossfaded by <see cref="DspFace"/>.</summary>
+    public bool Directional { get; set; }
+
+    /// <summary>A file auditioned on its own: no room, underwater or player effect of the soundscape playing beside it.</summary>
+    public bool Audition { get; internal init; }
+
     public float TargetLeft { get; set; }
 
     public float TargetRight { get; set; }
@@ -64,6 +73,8 @@ public sealed class Mixer
     private int _nextId = 1;
     private long _framesMixed;
     private float[] _wetBuffer = Array.Empty<float>();
+    private float[] _awayBuffer = Array.Empty<float>();
+    private readonly float[] _auditionBuffer = new float[BlockFrames * 2];
 
     public Mixer(int sampleRate = 44100)
     {
@@ -106,11 +117,11 @@ public sealed class Mixer
         }
     }
 
-    public Voice Play(AudioClip clip, float gainLeft, float gainRight, double pitch = 100, object? tag = null)
+    public Voice Play(AudioClip clip, float gainLeft, float gainRight, double pitch = 100, object? tag = null, bool audition = false)
     {
         lock (_lock)
         {
-            var voice = new Voice(_nextId++, clip, gainLeft, gainRight, pitch, tag);
+            var voice = new Voice(_nextId++, clip, gainLeft, gainRight, pitch, tag) { Audition = audition };
             _voices.Add(voice);
             return voice;
         }
@@ -164,6 +175,19 @@ public sealed class Mixer
         dsp?.BeginBlock();
         float[]? wet = null;
         bool wetUsed = false;
+        float[]? away = null;
+        bool awayUsed = false;
+        if (dsp is { DirectionalActive: true })
+        {
+            if (_awayBuffer.Length < frames * 2)
+            {
+                _awayBuffer = new float[frames * 2];
+            }
+
+            away = _awayBuffer;
+            away.AsSpan(0, frames * 2).Clear();
+        }
+
         if (dsp is { RoomActive: true })
         {
             if (_wetBuffer.Length < frames * 2)
@@ -175,11 +199,14 @@ public sealed class Mixer
             wet.AsSpan(0, frames * 2).Clear();
         }
 
+        _auditionBuffer.AsSpan(0, frames * 2).Clear();
         lock (_lock)
         {
             foreach (var voice in _voices)
             {
-                if (MixVoice(voice, buffer, offset, frames, dsp, wet, ref wetUsed))
+                if (voice.Audition
+                    ? MixVoice(voice, _auditionBuffer, 0, frames, null, null, ref wetUsed, null, ref awayUsed)
+                    : MixVoice(voice, buffer, offset, frames, dsp, wet, ref wetUsed, away, ref awayUsed))
                 {
                     (finished ??= new List<Voice>()).Add(voice);
                 }
@@ -195,7 +222,12 @@ public sealed class Mixer
             }
         }
 
-        dsp?.Finish(buffer, offset, frames, wet, wetUsed);
+        dsp?.Finish(buffer, offset, frames, wet, wetUsed, away, awayUsed);
+        dsp?.FinishAudition(_auditionBuffer, frames);
+        for (int i = 0; i < frames * 2; i++)
+        {
+            buffer[offset + i] += _auditionBuffer[i];
+        }
 
         float master = MasterGain;
         if (master != 1f)
@@ -216,7 +248,7 @@ public sealed class Mixer
     }
 
     /// <summary>Mixes one voice into the block; returns true when it ended.</summary>
-    private bool MixVoice(Voice v, float[] buffer, int offset, int frames, DspBus? dsp, float[]? wet, ref bool wetUsed)
+    private bool MixVoice(Voice v, float[] buffer, int offset, int frames, DspBus? dsp, float[]? wet, ref bool wetUsed, float[]? away, ref bool awayUsed)
     {
         var clip = v.Clip;
         int total = clip.FrameCount;
@@ -235,14 +267,21 @@ public sealed class Mixer
         int loopLength = total - Math.Max(loopStart, 0);
         float[] s = clip.Samples;
         bool stereo = clip.Channels == 2;
+        bool directional = stereo && v.Directional;
+        float frontMix = (1f + v.DspFace) / 2f;
         float peak = 0;
         bool ended = false;
         float dryScale = 1f;
         float wetScale = 0f;
-        if (wet is not null && dsp is not null)
+        float awayScale = 0f;
+        if ((wet is not null || away is not null) && dsp is not null)
         {
-            (dryScale, wetScale) = dsp.Split(v.DspMix);
+            var split = dsp.Split(v.DspMix, v.DspFace);
+            dryScale = split.Dry;
+            wetScale = wet is not null ? split.Wet : 0f;
+            awayScale = away is not null ? split.Away : 0f;
             wetUsed |= wetScale > 0;
+            awayUsed |= awayScale > 0;
         }
 
         for (int i = 0; i < frames; i++)
@@ -278,6 +317,11 @@ public sealed class Mixer
                 float r1 = i1 >= 0 ? s[(i1 * 2) + 1] : 0f;
                 l = l0 + ((l1 - l0) * frac);
                 r = r0 + ((r1 - r0) * frac);
+                if (directional)
+                {
+                    // SW_Mix16StereoDirectional: x = r + (l − r)·frontmix, the same sample on both sides.
+                    l = r = r + ((l - r) * frontMix);
+                }
             }
             else
             {
@@ -296,6 +340,12 @@ public sealed class Mixer
             {
                 wet![i * 2] += l * wetScale;
                 wet[(i * 2) + 1] += r * wetScale;
+            }
+
+            if (awayScale > 0)
+            {
+                away![i * 2] += l * awayScale;
+                away[(i * 2) + 1] += r * awayScale;
             }
 
             peak = Math.Max(peak, Math.Max(Math.Abs(l), Math.Abs(r)));

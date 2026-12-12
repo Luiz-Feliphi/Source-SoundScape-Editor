@@ -78,7 +78,10 @@ public static class RulePresets
         block.AddChild(rule.Node.Clone());
         doc.Root.AddChild(block);
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-        File.WriteAllText(path, KvFormatter.Format(doc));
+        // Temporary file, then replace: a failed write never leaves the user's presets half-written.
+        string temp = path + ".tmp";
+        File.WriteAllText(temp, KvFormatter.Format(doc));
+        File.Move(temp, path, overwrite: true);
     }
 
     public static IReadOnlyList<RulePreset> Parse(string text, bool builtin) =>

@@ -29,10 +29,23 @@ public static class AudioDecoder
     /// <summary>MP3 through NLayer. The engine never loops MP3s, so no loop point is read.</summary>
     private static AudioClip DecodeMp3(byte[] data)
     {
+        try
+        {
+            return DecodeMp3Frames(data);
+        }
+        catch (Exception ex) when (ex is IndexOutOfRangeException or ArgumentException or EndOfStreamException or NullReferenceException or OverflowException)
+        {
+            // NLayer fails this way on damaged frames; callers handle InvalidDataException as "not a playable file".
+            throw new InvalidDataException("Not a playable MP3 file (damaged data).", ex);
+        }
+    }
+
+    private static AudioClip DecodeMp3Frames(byte[] data)
+    {
         using var mpeg = new NLayer.MpegFile(new MemoryStream(data, writable: false));
         int channels = mpeg.Channels;
         int rate = mpeg.SampleRate;
-        var samples = new List<float>(data.Length * 6);
+        var samples = new List<float>((int)Math.Min((long)data.Length * 6, 1 << 26));
         var buffer = new float[16384];
         int read;
         while ((read = mpeg.ReadSamples(buffer, 0, buffer.Length)) > 0)

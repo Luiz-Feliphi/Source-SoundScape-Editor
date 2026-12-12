@@ -24,9 +24,6 @@ Avalonia.Headless.XUnit (MIT).
 ## Reference material (not distributed)
 
 - **Valve Developer Community wiki**: the soundscape format documentation, read to understand behaviour.
-- **nillerusr/source-engine** (a public copy of Source engine code): read to learn how the engine interprets
-  soundscapes. No code from it is included. The behaviour was re-implemented, and every ported rule is described in
-  `docs/engine-behavior.md`.
 - **tests/corpus**: soundscape scripts from Valve games and community maps, used only as test data. They belong to
   their authors and are not part of the distributed application.
 

@@ -65,7 +65,8 @@ public sealed class AudioService : IDisposable
             var bus = new DspBus(_output.Mixer.SampleRate);
             bus.SetLibrary(_dspPresets);
             _output.Mixer.Dsp = bus;
-            Engine = new PreviewEngine(_output.Mixer, Clips);
+            Engine = new PreviewEngine(_output.Mixer, Clips) { PlayerClassName = _playerClass };
+            Engine.SetSoundMixers(SoundMixers);
             Error = null;
             return true;
         }
@@ -89,6 +90,23 @@ public sealed class AudioService : IDisposable
         _output?.Mixer.Dsp?.SetLibrary(_dspPresets);
     }
 
+    private string _playerClass = "CBasePlayer";
+
+    /// <summary>The active game's <c>scripts/soundmixers.txt</c>, or null when it has none (mix groups then play at 1).</summary>
+    public SoundMixerFile? SoundMixers { get; private set; }
+
+    /// <summary>Loads the mix groups and mixers of the active game, and the client class its local player has.</summary>
+    public void SetSoundMixers(string? text, string playerClass)
+    {
+        SoundMixers = string.IsNullOrWhiteSpace(text) ? null : SoundMixerFile.Parse(text);
+        _playerClass = playerClass;
+        if (Engine is { } engine)
+        {
+            engine.PlayerClassName = playerClass;
+            engine.SetSoundMixers(SoundMixers);
+        }
+    }
+
     public void Resume()
     {
         if (EnsureOpen())
@@ -98,6 +116,28 @@ public sealed class AudioService : IDisposable
     }
 
     public void Pause() => _output?.Pause();
+
+    private bool _filesUnderwater;
+    private bool _auditioningFile; // PlayFile, not the audio editor's PlayClip
+
+    /// <summary>Files played from the Asset Browser are heard through the game's <c>dsp_water</c> preset.</summary>
+    public bool FilesUnderwater
+    {
+        get => _filesUnderwater;
+        set
+        {
+            _filesUnderwater = value;
+            SyncAuditionWater();
+        }
+    }
+
+    private void SyncAuditionWater()
+    {
+        if (Dsp is { } dsp)
+        {
+            dsp.AuditionUnderwater = _filesUnderwater && _auditioningFile;
+        }
+    }
 
     /// <summary>Plays one file on its own (Asset Browser), centred like an ambient sound, replacing the previous one.</summary>
     public ClipResult PlayFile(string wave)
@@ -109,8 +149,11 @@ public sealed class AudioService : IDisposable
         }
 
         StopFile();
+        _auditioningFile = true;
+        SyncAuditionWater();
         var (l, r) = EngineSpatializer.Compute(1.0, 0, 0, 0, fromPlayer: true, omni: false);
-        _fileVoice = _output!.Mixer.Play(result.Clip, l, r, 100, tag: "file");
+        _fileVoice = _output!.Mixer.Play(result.Clip, l, r, 100, tag: "file", audition: true);
+        Engine?.SetExternalSound(_fileVoice, wave);
         _output.Start();
         return result;
     }
@@ -125,8 +168,10 @@ public sealed class AudioService : IDisposable
         }
 
         StopFile();
+        _auditioningFile = false;
+        SyncAuditionWater();
         var (l, r) = EngineSpatializer.Compute(1.0, 0, 0, 0, fromPlayer: true, omni: false);
-        _fileVoice = _output!.Mixer.Play(clip, l, r, pitch, tag: "file");
+        _fileVoice = _output!.Mixer.Play(clip, l, r, pitch, tag: "file", audition: true);
         _output.Start();
         return true;
     }
@@ -136,12 +181,51 @@ public sealed class AudioService : IDisposable
         if (_fileVoice is not null && _output is not null)
         {
             _output.Mixer.Stop(_fileVoice);
+            Engine?.SetExternalSound(null, null);
         }
 
         _fileVoice = null;
     }
 
     public bool IsFilePlaying => _fileVoice is { Finished: false };
+
+    private Voice? _underwaterVoice;
+
+    /// <summary>The active game's <c>Player.AmbientUnderWater</c>, or null when its scripts do not define one.</summary>
+    public GameSound? UnderwaterSound { get; set; }
+
+    /// <summary>
+    /// The sound the game client starts in <c>CBasePlayer::SetPlayerUnderwater(true)</c> and stops when the player comes up
+    /// (baseplayer_shared.cpp): emitted by the player itself, so it is centred and at full distance gain, and it goes
+    /// through dsp_water with the rest of the mix. Returns false when the game has no such sound or its wave is missing.
+    /// </summary>
+    public bool SetUnderwaterAmbience(bool on)
+    {
+        if (!on || UnderwaterSound is not { } sound)
+        {
+            if (_underwaterVoice is not null && _output is not null)
+            {
+                _output.Mixer.Stop(_underwaterVoice);
+            }
+
+            _underwaterVoice = null;
+            return !on;
+        }
+
+        if (_underwaterVoice is { Finished: false })
+        {
+            return true;
+        }
+
+        if (Clips.Load(sound.Wave).Clip is not { } clip || !EnsureOpen())
+        {
+            return false;
+        }
+
+        var (l, r) = EngineSpatializer.Compute(sound.Volume, 0, 0, 0, fromPlayer: true, omni: false);
+        _underwaterVoice = _output!.Mixer.Play(clip, l, r, 100, tag: "underwater");
+        return true;
+    }
 
     public double FilePosition => _fileVoice?.PositionSeconds ?? 0;
 
