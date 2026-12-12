@@ -5,6 +5,8 @@
 A free, open-source (AGPL-3.0-or-later) desktop editor for **Source Engine soundscapes** (`scripts/soundscapes_*.txt`). Open, edit,
 check and listen to soundscapes for Half-Life 2, Team Fortress 2, Garry's Mod, Counter-Strike: Source, Portal and
 other Source games and mods.
+<img width="1912" height="1027" alt="image" src="https://github.com/user-attachments/assets/8bca3684-1f89-499b-83e7-18fe179882bb" />
+
 
 ## Features
 
